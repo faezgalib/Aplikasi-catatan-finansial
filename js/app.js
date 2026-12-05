@@ -1104,6 +1104,27 @@ function renderSettings() {
 }
 
 // ---------- cek pembaruan ----------
+/** Pasang service worker terbaru dan buang cache lama, supaya muat ulang memakai file versi baru. */
+async function installLatest() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      await reg.update().catch(() => {});
+      const sw = reg.installing || reg.waiting;
+      if (sw && sw.state !== 'activated') {
+        await new Promise((res) => {
+          const done = () => { if (sw.state === 'activated' || sw.state === 'redundant') res(); };
+          sw.addEventListener('statechange', done);
+          setTimeout(res, 8000);
+        });
+      }
+    }
+    // Isi ulang file aplikasi langsung dari server (melewati cache HTTP browser).
+    const files = ['./', 'index.html', 'css/style.css', 'js/app.js', 'js/parser.js', 'js/store.js', 'js/defaults.js', 'js/export.js', 'js/ai.js', 'js/lock.js', 'js/version.js', 'js/i18n.js'];
+    await Promise.all(files.map((f) => fetch(f, { cache: 'reload' }).catch(() => {})));
+  } catch {}
+}
+
 async function checkForUpdate(e) {
   const btn = e?.currentTarget;
   if (btn) { btn.disabled = true; btn.textContent = t('se.checking'); }
@@ -1114,10 +1135,11 @@ async function checkForUpdate(e) {
     if (latest === APP_VERSION) {
       toast(t('se.upToDate', { v: APP_VERSION }));
     } else {
-      toast(t('se.updating', { v: latest }), 4000);
-      const reg = await navigator.serviceWorker?.getRegistration();
-      await reg?.update().catch(() => {});
-      setTimeout(() => location.reload(), 1200);
+      toast(t('se.updating', { v: latest }), 6000);
+      await installLatest();
+      // Muat ulang tanpa menanyakan PIN lagi: pembaruan ini dimulai dari aplikasi yang sudah terbuka kuncinya.
+      try { sessionStorage.setItem('catfin.selfReload', String(Date.now())); } catch {}
+      location.reload();
       return;
     }
   } catch {
@@ -1154,7 +1176,13 @@ function forgotPin() {
   lock.clearLock();
   location.reload();
 }
-lock.initAutoLock(forgotPin);
+let selfReload = false;
+try {
+  const ts = Number(sessionStorage.getItem('catfin.selfReload') || 0);
+  sessionStorage.removeItem('catfin.selfReload');
+  selfReload = ts > 0 && Date.now() - ts < 20000;
+} catch {}
+lock.initAutoLock(forgotPin, { skipFirst: selfReload });
 
 // Kembali ke bulan berjalan bila aplikasi ditinggal lebih lama dari batas kunci otomatis.
 let awaySince = null;

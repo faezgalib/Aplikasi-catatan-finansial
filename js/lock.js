@@ -169,7 +169,7 @@ export async function lockNow(onForgot) {
 }
 
 /** Minta PIN saat dibuka, lalu kunci lagi bila aplikasi ditinggal lebih lama dari batas waktu. */
-export function initAutoLock(onForgot) {
+export function initAutoLock(onForgot, { skipFirst = false } = {}) {
   let hiddenAt = null;
   document.addEventListener('visibilitychange', () => {
     if (!isEnabled()) return;
@@ -182,6 +182,7 @@ export function initAutoLock(onForgot) {
       hiddenAt = null;
     }
   });
+  if (skipFirst) return Promise.resolve(); // muat ulang setelah pembaruan dari aplikasi yang sudah terbuka
   return lockNow(onForgot);
 }
 

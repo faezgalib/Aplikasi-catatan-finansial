@@ -195,21 +195,60 @@ export function budgetStatus(summary, warnAt = 0.8) {
   return out.sort((a, b) => order[a.level] - order[b.level] || (b.ratio ?? 0) - (a.ratio ?? 0));
 }
 
-/** Daftar transaksi rutin untuk bulan `key`: nominal = aktual bulan sebelumnya, atau proyeksi bila belum ada. */
+/**
+ * Item rutin untuk bulan `key` beserta status bayarnya.
+ * Sebuah item dianggap sudah dibayar bila ada transaksi apa pun untuk item itu di bulan tersebut
+ * (lewat tombol rutin maupun lewat notes), sehingga tidak tercatat dobel.
+ * Nominal = aktual bulan sebelumnya, atau proyeksi bila belum ada.
+ */
 export function recurringEntries(key) {
   const m = ensureMonth(key);
   const [y, mo] = key.split('-').map(Number);
   const prevKey = monthKey(new Date(y, mo - 2, 1));
   const prevActual = {};
-  for (const t of state.transactions) if (t.month === prevKey) prevActual[t.itemId] = (prevActual[t.itemId] || 0) + t.amount;
+  const paid = {};
+  for (const t of state.transactions) {
+    if (t.month === prevKey) prevActual[t.itemId] = (prevActual[t.itemId] || 0) + t.amount;
+    if (t.month === key && (!paid[t.itemId] || (t.date || '') < paid[t.itemId].date)) paid[t.itemId] = { date: t.date || '' };
+  }
   const rows = [];
   for (const c of state.categories) {
     for (const it of c.items) {
       if (!it.recurring) continue;
-      rows.push({ catId: c.id, itemId: it.id, desc: it.name, amount: prevActual[it.id] || Number(m.budget[it.id] || 0) });
+      rows.push({
+        catId: c.id, itemId: it.id, desc: it.name,
+        amount: prevActual[it.id] || Number(m.budget[it.id] || 0),
+        paid: !!paid[it.id], paidDate: paid[it.id]?.date || '',
+      });
     }
   }
   return rows;
+}
+
+/**
+ * Riwayat bulanan untuk satu kategori (itemId kosong) atau satu item, sampai `endKey`.
+ * Bulan di awal yang belum punya data dilewati.
+ * @returns {Array<{key, actual, plan}>}
+ */
+export function historyFor(catId, itemId, endKey, n = 12) {
+  const cat = state.categories.find((c) => c.id === catId);
+  if (!cat) return [];
+  const itemIds = itemId ? [itemId] : cat.items.map((i) => i.id);
+  const [y, m] = endKey.split('-').map(Number);
+  const keys = [];
+  for (let i = n - 1; i >= 0; i--) keys.push(monthKey(new Date(y, m - 1 - i, 1)));
+  const rows = keys.map((k) => {
+    const actual = state.transactions
+      .filter((t) => t.month === k && t.catId === catId && (!itemId || t.itemId === itemId))
+      .reduce((a, t) => a + t.amount, 0);
+    const budget = state.months[k]?.budget || {};
+    const plan = itemIds.reduce((a, id) => a + Number(budget[id] || 0), 0);
+    const hasMonth = !!state.months[k] && (state.transactions.some((t) => t.month === k) || (state.months[k].income || []).some((x) => Number(x.actual) > 0));
+    return { key: k, actual, plan, has: actual > 0 || hasMonth };
+  });
+  const first = rows.findIndex((r) => r.has);
+  const last = rows.length - 1;
+  return (first < 0 ? rows.slice(last) : rows.slice(first)).map(({ key, actual, plan }) => ({ key, actual, plan }));
 }
 
 export function markBackup() {

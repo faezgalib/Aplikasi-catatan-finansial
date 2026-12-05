@@ -5,7 +5,7 @@ import { categorizeWithAI } from './ai.js';
 import * as lock from './lock.js';
 import { APP_VERSION } from './version.js';
 import {
-  t, setLang, getLang, setNumberFormat, groupSep, groupDigits, rp, fmtInput, pct, monthLabel, shortMonth, fmtDate,
+  t, setLang, getLang, setNumberFormat, groupSep, decimalSep, groupDigits, rp, fmtInput, pct, monthLabel, shortMonth, fmtDate,
 } from './i18n.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -102,7 +102,7 @@ const ui = {
   view: 'dashboard',
   month: store.monthKey(),
   review: null,
-  expanded: new Set(),
+  detail: null, // { catId, itemId, from }
   openCat: null,
   editCat: null,
   txFilter: { cat: '', q: '' },
@@ -175,9 +175,11 @@ function applyStaticText() {
 
 function setView(v) {
   ui.view = v;
+  if (v !== 'detail') ui.detail = null;
   $$('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${v}`));
-  $$('.bottomnav button').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-  try { localStorage.setItem('catfin.view', v); } catch {}
+  const navV = v === 'detail' ? ui.detailFrom || 'dashboard' : v;
+  $$('.bottomnav button').forEach((b) => b.classList.toggle('active', b.dataset.view === navV));
+  if (v !== 'detail') { try { localStorage.setItem('catfin.view', v); } catch {} }
   render();
   window.scrollTo({ top: 0 });
 }
@@ -196,7 +198,26 @@ function renderHeader() {
 
 function render() {
   renderHeader();
-  ({ dashboard: renderDashboard, input: renderInput, tx: renderTx, budget: renderBudget, settings: renderSettings })[ui.view]();
+  ({ dashboard: renderDashboard, input: renderInput, tx: renderTx, budget: renderBudget, settings: renderSettings, detail: renderDetail })[ui.view]();
+}
+
+const currentMonth = () => store.monthKey();
+/** Pengingat kuning bila sedang mengisi data untuk bulan selain bulan berjalan. */
+const monthGuard = () => (ui.month === currentMonth() ? '' : `<div class="banner warn guard"><span>${t('mo.other', { m: `<b>${esc(monthLabel(ui.month))}</b>` })}</span><button class="btn sm" data-go-current>${t('mo.go', { m: esc(monthLabel(currentMonth())) })}</button></div>`);
+document.addEventListener('click', (e) => { if (e.target.closest('[data-go-current]')) setMonth(currentMonth()); });
+
+function openDetail(catId, itemId = null) {
+  ui.detailFrom = ui.view === 'detail' ? ui.detailFrom : ui.view;
+  ui.detailStack = ui.view === 'detail' && ui.detail ? [...(ui.detailStack || []), ui.detail] : [];
+  ui.detail = { catId, itemId };
+  setView('detail');
+  ui.detail = { catId, itemId };
+  renderDetail();
+}
+function closeDetail() {
+  const prev = (ui.detailStack || []).pop();
+  if (prev) { ui.detail = prev; renderDetail(); window.scrollTo({ top: 0 }); return; }
+  setView(ui.detailFrom || 'dashboard');
 }
 
 const pageHead = (title, sub, right = '') => `<div class="page-head"><div><h2>${title}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}</div>${right}</div>`;
@@ -222,11 +243,11 @@ function donutSVG(slices, total) {
   return `<svg viewBox="0 0 240 240" role="img" aria-label="${esc(t('d.byCat'))}">${paths.join('')}</svg>`;
 }
 
-const juta = (v) => `${(v / 1e6).toLocaleString(getLang() === 'id' ? 'id-ID' : 'en-GB', { maximumFractionDigits: 1 })}${t('tr.M')}`;
+const juta = (v) => `${String(Math.round(v / 1e5) / 10).replace('.', decimalSep())}${t('tr.M')}`;
 function niceMax(v) {
   if (v <= 0) return 1e6;
   const p = 10 ** Math.floor(Math.log10(v));
-  return [1, 2, 2.5, 5, 10].map((f) => f * p).find((x) => x >= v);
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((f) => f * p).find((x) => x >= v);
 }
 
 function trendHTML() {
@@ -372,17 +393,16 @@ function renderDashboard() {
       ${rows.map((c) => {
         const g = good(c.id);
         const l = levelOf(c, g);
-        const open = ui.expanded.has(c.id);
-        return `<div class="crow ${open ? 'open' : ''}" data-cat="${c.id}" role="button" tabindex="0">
+        return `<div class="crow" data-cat="${c.id}" role="button" tabindex="0">
             <span class="dot" style="background:${colors[c.id]}"></span>
             <span class="cname">${esc(c.name)}</span>
             <span class="cval num">${rp(c.actual)}<small> / ${c.projected ? rp(c.projected) : '–'}</small></span>
             <span class="cbar"><i class="${l.cls}" style="width:${(l.w * 100).toFixed(0)}%"></i></span>
             <span class="cpct num ${l.cls}">${l.ratio == null ? (l.cls === 'none' ? t('d.noBudget') : '–') : pct0(l.ratio)}</span>
-          </div>
-          ${open ? `<div class="citems">${c.items.filter((i) => i.projected || i.actual).map((i) => `<div class="citem"><span>${esc(i.name)}</span><span class="num">${rp(i.actual)}<small> / ${i.projected ? rp(i.projected) : '–'}</small></span><span class="num ${i.diff < 0 && !g ? 'neg' : 'muted'}">${rp(i.diff)}</span></div>`).join('') || `<div class="citem muted">${t('d.noItems')}</div>`}</div>` : ''}`;
+            <span class="chev">›</span>
+          </div>`;
       }).join('')}
-      <div class="crow total"><span></span><span class="cname">${t('c.total')}</span><span class="cval num">${rp(s.totalActual)}<small> / ${rp(s.totalProjected)}</small></span><span></span><span class="cpct num ${planCls === 'bad' ? 'bad' : planCls === 'warn' ? 'warn' : ''}">${planRatio == null ? '–' : pct0(planRatio)}</span></div>
+      <div class="crow total"><span></span><span class="cname">${t('c.total')}</span><span class="cval num">${rp(s.totalActual)}<small> / ${rp(s.totalProjected)}</small></span><span></span><span class="cpct num ${planCls === 'bad' ? 'bad' : planCls === 'warn' ? 'warn' : ''}">${planRatio == null ? '–' : pct0(planRatio)}</span><span></span></div>
       <p class="hint">${t('d.catsHint')}</p>
     </div>
 
@@ -411,25 +431,28 @@ function renderDashboard() {
     li.addEventListener('click', () => highlight(li.dataset.id));
   });
   $$('.crow[data-cat]', el).forEach((row) => {
-    const toggle = () => {
-      const id = row.dataset.cat;
-      ui.expanded.has(id) ? ui.expanded.delete(id) : ui.expanded.add(id);
-      renderDashboard();
-    };
+    const toggle = () => openDetail(row.dataset.cat);
     row.addEventListener('click', toggle);
     row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
   });
 }
 
 // ---------- input notes ----------
+function recurringPaidMap() {
+  return Object.fromEntries(store.recurringEntries(ui.month).map((r) => [r.itemId, r]));
+}
+const shortDate = (d) => (d ? fmtDate(d + 'T00:00', { day: 'numeric', month: 'short' }) : '');
+
 function buildReview(text) {
   const st = store.getState();
   const [y] = ui.month.split('-').map(Number);
   const { entries, skipped } = parseNotes(text, { refYear: y, smallNumberThousands: st.settings.smallNumberThousands });
+  const paid = recurringPaidMap();
   const rows = entries.map((e) => {
     if (e.isIncome) return { ...e, include: true, source: 'income' };
     const c = categorize(e.desc, st.categories, st.learned);
-    return { ...e, include: true, catId: c.catId, itemId: c.itemId, source: c.source, touched: false };
+    // Item rutin yang sudah dibayar bulan ini: jangan ikut tersimpan kecuali dicentang lagi (cegah dobel).
+    return { ...e, include: !paid[c.itemId]?.paid, catId: c.catId, itemId: c.itemId, source: c.source, touched: false };
   });
   ui.review = { rows, skipped };
 }
@@ -441,16 +464,18 @@ function renderInput() {
 
   const draft = (() => { try { return localStorage.getItem('catfin.draft') || ''; } catch { return ''; } })();
   const month = store.ensureMonth(ui.month);
-  const recItems = st.categories.flatMap((c) => c.items.filter((i) => i.recurring).map((i) => i.name));
-  const filled = month.recurringFilledAt ? fmtDate(month.recurringFilledAt, { day: 'numeric', month: 'short' }) : null;
+  const rec = store.recurringEntries(ui.month);
+  const nPaid = rec.filter((r) => r.paid).length;
+  const unpaid = rec.filter((r) => !r.paid).map((r) => r.desc);
   const lines = draft.split('\n').filter((l) => l.trim()).length;
 
   el.innerHTML = `
     ${pageHead(t('nav.input'), t('in.sub', { m: `<b>${esc(monthLabel(ui.month))}</b>` }))}
+    ${monthGuard()}
     <div class="card rut">
       <div>
-        <b>${t('in.rec')}</b> ${recItems.length ? `<span class="chip ${filled ? 'ok' : ''}">${filled ? t('in.recFilled', { d: esc(filled) }) : t('in.recNot')}</span>` : ''}
-        <div class="sub">${recItems.length ? recItems.map(esc).join(' · ') : t('in.recNone')}</div>
+        <b>${t('in.rec')}</b> ${rec.length ? `<span class="chip ${nPaid === rec.length ? 'ok' : nPaid ? 'acc' : ''}">${nPaid === rec.length ? t('in.recAllPaid') : t('in.recPaid', { a: nPaid, b: rec.length })}</span>` : ''}
+        <div class="sub">${!rec.length ? t('in.recNone') : unpaid.length ? t('in.recLeft', { list: unpaid.map(esc).join(' · ') }) : t('in.recAllDone')}</div>
       </div>
       <div class="row"><button class="btn ghost sm" id="recurManage">${t('in.recManage')}</button><button class="btn" id="recurBtn">${t('in.recBtn')}</button></div>
     </div>
@@ -501,6 +526,12 @@ function renderReview(el, st) {
   const sumExp = included.filter((r) => !r.isIncome).reduce((a, r) => a + r.amount, 0);
   const sumInc = included.filter((r) => r.isIncome).reduce((a, r) => a + r.amount, 0);
   const month = store.ensureMonth(ui.month);
+  const paid = rutin ? {} : recurringPaidMap();
+  const recChip = (r) => {
+    const p = !r.isIncome && paid[r.itemId];
+    if (!p) return '';
+    return p.paid ? `<span class="chip warn">${t('b.recPaid', { d: shortDate(p.paidDate) })}</span>` : `<span class="chip acc">${t('b.recWill')}</span>`;
+  };
   const badge = (r) => (r.isIncome ? `<span class="chip acc">${t('b.income')}</span>`
     : r.source === 'learned' ? `<span class="chip ok">${t('b.learned')}</span>`
     : r.source === 'keyword' ? `<span class="chip">${t('b.keyword')}</span>`
@@ -510,8 +541,9 @@ function renderReview(el, st) {
     : `<span class="chip warn">${t('b.none')}</span>`);
 
   el.innerHTML = `
-    ${pageHead(rutin ? t('rv.recTitle', { m: esc(monthLabel(ui.month)) }) : t('rv.title'), rutin ? t('rv.recSub') : t('rv.sub', { n: rows.length }),
+    ${pageHead(rutin ? t('rv.recTitle', { m: esc(monthLabel(ui.month)) }) : t('rv.title'), rutin ? t('rv.recSub2') : t('rv.sub', { n: rows.length }),
       `<button class="btn ghost" id="backBtn">${rutin ? t('rv.cancel') : t('rv.back')}</button>`)}
+    ${monthGuard()}
     ${unknown ? `<p class="hint m0">${st.settings.apiKey ? t('rv.hintAi') : t('rv.hintNoKey')}</p>` : ''}
     ${ui.review.skipped.length ? `<div class="card note"><b>${t('rv.skipped')}</b> <span class="sub">${ui.review.skipped.map(esc).join(' · ')}</span></div>` : ''}
     <div class="card list">
@@ -524,7 +556,7 @@ function renderReview(el, st) {
             ${r.isIncome
               ? `<select class="income-line">${month.income.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="_new">${esc(t('rv.newIncome'))}</option></select>`
               : `<select class="cat ${r.catId ? '' : 'need'}" aria-label="${esc(t('dl.cat'))}">${catOptions(r.catId, { blank: true })}</select>${r.catId ? `<select class="item" aria-label="${esc(t('dl.item'))}">${itemOptions(r.catId, r.itemId)}</select>` : ''}`}
-            ${badge(r)}${r.date ? `<span class="raw">${esc(r.date)}</span>` : ''}${r.assumedThousands ? `<span class="chip warn">${t('b.thousands')}</span>` : ''}${r.raw ? `<span class="raw">“${esc(r.raw)}”</span>` : ''}
+            ${badge(r)}${recChip(r)}${r.date ? `<span class="raw">${esc(r.date)}</span>` : ''}${r.assumedThousands ? `<span class="chip warn">${t('b.thousands')}</span>` : ''}${r.raw ? `<span class="raw">“${esc(r.raw)}”</span>` : ''}
           </div>
         </div>`).join('')}
     </div>
@@ -586,23 +618,29 @@ function maybeAutoAI() {
 }
 
 function startRecurring() {
-  const month = store.ensureMonth(ui.month);
-  const rows = store.recurringEntries(ui.month);
-  if (!rows.length) return toast(t('in.recNone'));
-  if (month.recurringFilledAt) {
-    const d = fmtDate(month.recurringFilledAt, { day: 'numeric', month: 'short' });
-    if (!confirm(t('rec.again', { m: monthLabel(ui.month), d }))) return;
-  }
+  const all = store.recurringEntries(ui.month);
+  if (!all.length) return toast(t('in.recNone'));
+  const rows = all.filter((r) => !r.paid);
+  if (!rows.length) return toast(t('in.recAllDone'));
+  const today = ui.month === currentMonth() ? new Date().toISOString().slice(0, 10) : '';
   ui.review = {
     kind: 'rutin',
     skipped: [],
-    rows: rows.map((r) => ({ ...r, include: r.amount > 0, date: '', raw: '', source: 'rutin', touched: false })),
+    rows: rows.map((r) => ({ ...r, include: false, date: today, raw: '', source: 'rutin', touched: false })),
   };
   renderInput();
 }
 
 function saveReview() {
   const st = store.getState();
+  // Baris yang dicentang tapi nominalnya kosong: jangan dilewati diam-diam.
+  const zero = ui.review.rows.find((r) => r.include && !r.amount);
+  if (zero) {
+    toast(t('rv.needAmount', { n: zero.desc || '?' }), 4000);
+    const i = ui.review.rows.indexOf(zero);
+    $(`.rv2[data-i="${i}"] .amt`)?.focus();
+    return;
+  }
   const month = store.ensureMonth(ui.month);
   let nTx = 0, nInc = 0;
   for (const r of ui.review.rows) {
@@ -622,13 +660,111 @@ function saveReview() {
     if (r.touched || r.source === 'ai') learn(r.desc, r.catId, r.itemId);
     nTx++;
   }
-  if (ui.review.kind === 'rutin' && nTx) month.recurringFilledAt = new Date().toISOString();
   store.save();
   const wasNotes = !ui.review.kind;
   ui.review = null;
   if (wasNotes) { try { localStorage.removeItem('catfin.draft'); } catch {} }
   toast(t('sv.done', { n: nTx }) + (nInc ? t('sv.inc', { n: nInc }) : '') + '.');
   setView('dashboard');
+}
+
+// ---------- detail kategori / item ----------
+function detailChart(hist, color) {
+  const W = 760, H = 230, L = 46, B = 190, T = 22;
+  const max = niceMax(Math.max(...hist.flatMap((h) => [h.actual, h.plan])) * 1.1);
+  const slot = (W - L - 6) / hist.length;
+  const bw = Math.min(44, slot * 0.5);
+  const y = (v) => B - (v / max) * (B - T);
+  const cur = currentMonth();
+  const grid = [0, 0.5, 1].map((f) => `<line x1="${L}" y1="${y(max * f)}" x2="${W}" y2="${y(max * f)}" class="grid"/><text x="${L - 6}" y="${y(max * f) + 3}" class="ax" text-anchor="end">${f ? juta(max * f) : '0'}</text>`).join('');
+  const bars = hist.map((h, i) => {
+    const x = L + i * slot + (slot - bw) / 2;
+    const over = h.plan > 0 && h.actual > h.plan;
+    const top = Math.min(h.actual ? y(h.actual) : B, h.plan ? y(h.plan) : B);
+    return `<g>
+      ${h.actual ? `<rect x="${x}" y="${y(h.actual)}" width="${bw}" height="${B - y(h.actual)}" rx="4" fill="${color}" ${h.key === cur ? 'fill-opacity=".45"' : ''}><title>${esc(monthLabel(h.key))}: ${rp(h.actual)}</title></rect>` : ''}
+      ${h.plan ? `<line x1="${x - 6}" x2="${x + bw + 6}" y1="${y(h.plan)}" y2="${y(h.plan)}" class="planline"><title>${t('dt.plan')}: ${rp(h.plan)}</title></line>` : ''}
+      ${h.actual ? `<text x="${x + bw / 2}" y="${top - 7}" class="vlbl ${over ? 'over' : ''}" text-anchor="middle">${juta(h.actual)}</text>` : ''}
+      <text x="${x + bw / 2}" y="${B + 15}" class="ax" text-anchor="middle">${shortMonth(h.key)}${h.key === cur ? ' *' : ''}</text></g>`;
+  }).join('');
+  return `<svg class="tchart dchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('dt.trend'))}">${grid}${bars}</svg>`;
+}
+
+function renderDetail() {
+  const el = $('#view-detail');
+  const st = store.getState();
+  if (!ui.detail) return setView('dashboard');
+  const { catId, itemId } = ui.detail;
+  const cat = st.categories.find((c) => c.id === catId);
+  const item = itemId ? cat?.items.find((i) => i.id === itemId) : null;
+  if (!cat || (itemId && !item)) return setView('dashboard');
+  const colors = catColorMap();
+  const color = colors[catId] === 'var(--s-other)' ? 'var(--s1)' : colors[catId];
+  const good = !!cat.overIsGood;
+  const hist = store.historyFor(catId, itemId, ui.month, 12);
+  const now = hist[hist.length - 1] || { key: ui.month, actual: 0, plan: 0 };
+  const prev = hist.length > 1 ? hist[hist.length - 2] : null;
+  const isCur = ui.month === currentMonth();
+  // rata-rata dari bulan-bulan sebelum bulan yang dipilih (bulan berjalan tidak ikut karena belum selesai)
+  const done = hist.filter((h) => h.key !== ui.month && h.key !== currentMonth());
+  const last6 = done.slice(-6);
+  const avg = last6.length ? last6.reduce((a, h) => a + h.actual, 0) / last6.length : null;
+  const avgPlan = last6.length ? last6.reduce((a, h) => a + h.plan, 0) / last6.length : 0;
+  const ofPlan = (a, p) => (p ? t('dt.ofPlan', { p: pct0(a / p), v: rp(p) }) : t('dt.noPlan'));
+  const cls = (a, p) => (!p ? '' : good ? (a > p ? 'pos' : '') : a > p ? 'neg' : a >= 0.8 * p ? 'warnt' : '');
+  const tile = (lbl, v, sub, c = '') => `<div class="card tile"><div class="lbl">${lbl}</div><div class="v num ${c}">${v}</div><div class="s">${sub}</div></div>`;
+
+  let tile4;
+  if (item) {
+    const hi = [...hist].sort((a, b) => b.actual - a.actual)[0];
+    tile4 = tile(t('dt.highest'), hi && hi.actual ? rp(hi.actual) : '–', hi && hi.actual ? esc(monthLabel(hi.key)) : '');
+  } else {
+    const withPlan = last6.filter((h) => h.plan > 0);
+    const over = withPlan.filter((h) => (good ? h.actual < h.plan : h.actual > h.plan));
+    tile4 = tile(good ? t('dt.under') : t('dt.over'), withPlan.length ? t('dt.overOf', { a: over.length, b: withPlan.length }) : '–', over.length ? over.map((h) => esc(shortMonth(h.key))).join(', ') : t('dt.none'));
+  }
+
+  let lower = '';
+  if (!item) {
+    const s = store.summarize(ui.month);
+    const sc = s.cats.find((c) => c.id === catId);
+    lower = `<div class="card"><h3>${t('dt.items')}</h3>${sc.items.map((i) => {
+      const ih = store.historyFor(catId, i.id, ui.month, 12).filter((h) => h.key !== currentMonth() && h.key !== ui.month).slice(-6);
+      const iavg = ih.length ? ih.reduce((a, h) => a + h.actual, 0) / ih.length : 0;
+      const l = levelOf({ actual: i.actual, projected: i.projected }, good);
+      return `<button class="itemrow" data-item="${i.id}"><span class="nm">${esc(i.name)}</span><span class="num">${rp(i.actual)}${iavg ? `<small> · ${t('dt.avgShort', { v: rp(iavg) })}</small>` : ''}</span><span class="cbar"><i class="${l.cls}" style="width:${(l.w * 100).toFixed(0)}%"></i></span><span class="cpct num ${l.cls}">${l.ratio == null ? '–' : pct0(l.ratio)}</span><span class="chev">›</span></button>`;
+    }).join('')}</div>`;
+  } else {
+    const txs = st.transactions.filter((x) => x.month === ui.month && x.itemId === itemId).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
+    lower = `<div class="two">
+      <div class="card"><h3>${t('dt.perMonth')}</h3>
+        <div class="mtab head"><span>${t('dt.month')}</span><span>${t('dt.actual')}</span><span class="hide-sm">${t('dt.plan')}</span><span>${t('dt.diff')}</span><span>%</span></div>
+        ${[...hist].reverse().map((h) => `<div class="mtab"><span>${esc(monthLabel(h.key))}${h.key === currentMonth() ? ` <small class="muted">${t('dt.soFar')}</small>` : ''}</span><span class="num">${rp(h.actual)}</span><span class="num muted hide-sm">${h.plan ? rp(h.plan) : '–'}</span><span class="num ${cls(h.actual, h.plan)}">${h.plan ? rp(h.plan - h.actual) : '–'}</span><span class="num ${cls(h.actual, h.plan)}">${h.plan ? pct0(h.actual / h.plan) : '–'}</span></div>`).join('')}
+      </div>
+      <div class="card"><h3>${t('dt.tx', { m: esc(monthLabel(ui.month)) })}</h3>
+        ${txs.length ? txs.map((x) => `<button class="txl" data-id="${x.id}"><span class="d">${x.date ? esc(shortDate(x.date)) : '–'}</span><span class="nm">${esc(x.desc)}</span><span class="num">${rp(x.amount)}</span></button>`).join('') : `<p class="hint">${t('dt.noTx')}</p>`}
+      </div></div>`;
+  }
+
+  el.innerHTML = `
+    <div class="page-head det-head"><button class="backb" id="detBack" aria-label="${esc(t('dt.back'))}">‹</button><div><p class="sub m0">${item ? `${esc(cat.name)} › ${t('dt.item')}` : t('dt.category')}</p><h2>${esc(item ? item.name : cat.name)}</h2></div></div>
+    <div class="tiles">
+      ${tile(isCur ? t('dt.thisSoFar') : esc(monthLabel(ui.month)), rp(now.actual), ofPlan(now.actual, now.plan), cls(now.actual, now.plan))}
+      ${tile(prev ? esc(monthLabel(prev.key)) : t('dt.lastMonth'), prev ? rp(prev.actual) : '–', prev ? ofPlan(prev.actual, prev.plan) : '', prev ? cls(prev.actual, prev.plan) : '')}
+      ${tile(t('dt.avg', { n: last6.length || 6 }), avg == null ? '–' : rp(avg), avg == null ? t('dt.needData') : ofPlan(avg, avgPlan))}
+      ${tile4}
+    </div>
+    <div class="card">
+      <h3>${t('dt.trend')}</h3>
+      <div class="legend-row"><span><i class="sw" style="background:${color}"></i>${t('dt.actual')}</span><span><i class="sw dash"></i>${t('dt.plan')}</span></div>
+      ${detailChart(hist, color)}
+      <p class="hint">${hist.some((h) => h.key === currentMonth()) ? t('dt.inProgress', { m: esc(monthLabel(currentMonth())) }) + ' ' : ''}${good ? t('dt.goodHint') : t('dt.overHint')}</p>
+    </div>
+    ${lower}`;
+
+  $('#detBack', el).onclick = closeDetail;
+  $$('.itemrow', el).forEach((b) => (b.onclick = () => openDetail(catId, b.dataset.item)));
+  $$('.txl', el).forEach((b) => (b.onclick = () => openTxDialog(st.transactions.find((x) => x.id === b.dataset.id))));
 }
 
 // ---------- transaksi ----------
@@ -654,9 +790,10 @@ function renderTx() {
 
   el.innerHTML = `
     ${pageHead(t('nav.tx'), `${t('tx.count', { n: list.length })} · <b class="num">${rp(total)}</b>`, `<button class="btn primary" id="addTx">${t('tx.add')}</button>`)}
-    <div class="filters">
+    <div class="filters ${ui.txFilter.cat ? 'with-trend' : ''}">
       <select id="fCat" aria-label="${esc(t('dl.cat'))}"><option value="">${t('tx.allCats')}</option>${catOptions(ui.txFilter.cat)}</select>
       <input id="fQ" type="search" placeholder="${esc(t('tx.search'))}" value="${esc(ui.txFilter.q)}" aria-label="${esc(t('tx.search'))}">
+      ${ui.txFilter.cat ? `<button class="btn" id="viewTrend">${t('tx.trend')}</button>` : ''}
     </div>
     ${list.length ? `<div class="card list">${[...groups].map(([d, items]) => `
       <div class="dayh"><span>${esc(dateLabel(d))}</span><span class="num">${rp(items.reduce((a, x) => a + x.amount, 0))}</span></div>
@@ -669,6 +806,8 @@ function renderTx() {
   const fq = $('#fQ', el);
   fq.oninput = () => { ui.txFilter.q = fq.value; clearTimeout(renderTx._t); renderTx._t = setTimeout(() => { renderTx(); const n = $('#fQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
   $('#addTx', el).onclick = () => openTxDialog(null);
+  const vt = $('#viewTrend', el);
+  if (vt) vt.onclick = () => openDetail(ui.txFilter.cat);
   $$('.tx2', el).forEach((b) => (b.onclick = () => openTxDialog(st.transactions.find((x) => x.id === b.dataset.id))));
 }
 
@@ -686,6 +825,8 @@ function openTxDialog(tx) {
   f.itemId.innerHTML = itemOptions(catId, tx?.itemId);
   f.learn.checked = true;
   $('#txDelete').style.display = tx ? '' : 'none';
+  $('#txGuard').innerHTML = !tx && ui.month !== currentMonth() ? t('mo.other', { m: `<b>${esc(monthLabel(ui.month))}</b>` }) : '';
+  $('#txGuard').hidden = !$('#txGuard').innerHTML;
 
   f.catId.onchange = () => { f.itemId.innerHTML = itemOptions(f.catId.value); };
   f.desc.oninput = () => {
@@ -1014,6 +1155,18 @@ function forgotPin() {
   location.reload();
 }
 lock.initAutoLock(forgotPin);
+
+// Kembali ke bulan berjalan bila aplikasi ditinggal lebih lama dari batas kunci otomatis.
+let awaySince = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { awaySince = Date.now(); return; }
+  const away = awaySince ? Date.now() - awaySince : 0;
+  awaySince = null;
+  if (away < lock.lockAfterSec() * 1000) return;
+  if (ui.review) return; // jangan ubah bulan saat sedang memeriksa hasil (pengingat kuning tetap tampil)
+  if (ui.month !== currentMonth()) { ui.month = currentMonth(); store.ensureMonth(ui.month); }
+  if (ui.view === 'detail') setView(ui.detailFrom || 'dashboard'); else render();
+});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,7 +1,10 @@
 // Versi aplikasi. Naikkan setiap rilis. CHANGELOG hanya catatan pengembang (tidak ditampilkan di aplikasi).
-export const APP_VERSION = '1.6';
+export const APP_VERSION = '1.7';
 
 export const CHANGELOG = [
+  { v: '1.7', date: 'Dec 2026',
+    en: ['Returns to the current month after being away; reminder when entering data for another month', 'No Chrome Touch to Search on text', 'Recurring: tick per item, paid status per month, duplicate warning in notes', 'Category and item detail pages with monthly trend vs plan'],
+    id: ['Kembali ke bulan berjalan setelah ditinggal; pengingat saat mengisi bulan lain', 'Touch to Search Chrome tidak muncul lagi', 'Rutin: centang per item, status bayar per bulan, peringatan dobel di notes', 'Halaman detail kategori dan item dengan tren bulanan vs plan'] },
   { v: '1.6', date: 'Nov 2026',
     en: ['"Manage" shortcut for recurring items', 'Add a single transaction as its own card', 'Check for update button; version history removed from Settings'],
     id: ['Pintasan "Atur" untuk item rutin', 'Tambah satu transaksi jadi kartu sendiri', 'Tombol cek pembaruan; riwayat versi dihapus dari Pengaturan'] },

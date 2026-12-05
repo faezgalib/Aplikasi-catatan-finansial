@@ -31,6 +31,7 @@
     <section class="view" id="view-tx"></section>
     <section class="view" id="view-budget"></section>
     <section class="view" id="view-settings"></section>
+    <section class="view" id="view-detail"></section>
   </main>
 
   <nav class="bottomnav" aria-label="Menu">
@@ -44,6 +45,7 @@
   <dialog id="txDialog">
     <form method="dialog" id="txForm" class="dialog-body">
       <h3 id="txDialogTitle"></h3>
+      <p id="txGuard" class="banner warn guard" hidden></p>
       <label><span data-i18n="dl.desc">Description</span><input name="desc" required autocomplete="off"></label>
       <div class="row2">
         <label><span data-i18n="dl.amount">Amount (Rp)</span><input name="amount" class="num" inputmode="numeric" required autocomplete="off"></label>

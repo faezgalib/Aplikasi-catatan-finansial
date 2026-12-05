@@ -60,6 +60,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; overscroll-behavior-y: none; } /* matikan tarik-untuk-memuat-ulang Chrome */
 body {
+  /* Teks tampilan tidak bisa dipilih: mencegah "Touch to Search" Chrome dan menu salin, seperti aplikasi biasa. */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   background: var(--bg);
   color: var(--text);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -67,6 +69,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .muted { color: var(--muted); }
 .pos { color: var(--good); }
@@ -196,7 +199,7 @@ label.check input { width: 20px; min-height: 20px; height: 20px; margin: 0; flex
 .legend .pct { color: var(--muted); text-align: right; }
 
 .crow {
-  display: grid; grid-template-columns: 12px minmax(120px, 1fr) auto minmax(90px, 1.1fr) 76px;
+  display: grid; grid-template-columns: 12px minmax(120px, 1fr) auto minmax(90px, 1.1fr) 76px 14px;
   gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--border); font-size: 14px; cursor: pointer;
 }
 .crow.total { cursor: default; font-weight: 650; border-bottom: 0; }
@@ -212,7 +215,7 @@ label.check input { width: 20px; min-height: 20px; height: 20px; margin: 0; flex
 .citem small { color: var(--muted); }
 .citem > :last-child { text-align: right; }
 @media (max-width: 600px) {
-  .crow { grid-template-columns: 10px 1fr auto 56px; }
+  .crow { grid-template-columns: 10px 1fr auto 56px 12px; }
   .crow .cbar { grid-column: 2 / -1; grid-row: 2; }
   .crow .cval small { display: none; }
   .crow.total > span:nth-child(4) { display: none; }
@@ -350,3 +353,34 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 body.locked { overflow: hidden; }
 body.locked > :not(.lock):not(#toast) { visibility: hidden; }
 body.privacy > :not(.lock) { filter: blur(16px); }
+
+/* ---------- v1.7: pengingat bulan, detail kategori/item ---------- */
+.chev { color: var(--muted); text-align: right; }
+.banner[hidden] { display: none; }
+.banner.guard { margin: 0; padding: 10px 12px; font-size: 14px; }
+dialog .banner.guard { margin-bottom: 12px; }
+.filters.with-trend { grid-template-columns: 240px 1fr auto; }
+@media (max-width: 520px) { .filters.with-trend { grid-template-columns: 1fr; } }
+.det-head { justify-content: flex-start; align-items: center; }
+.backb { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 22px; cursor: pointer; flex: none; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+@media (max-width: 760px) { .tiles { grid-template-columns: 1fr 1fr; } }
+.tile .v { font-size: 20px; font-weight: 700; margin-top: 2px; }
+.tile .s { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.dchart { max-height: 300px; }
+.dchart .planline { stroke: var(--text); stroke-width: 2; stroke-dasharray: 4 3; }
+.dchart .vlbl { font-size: 10px; fill: var(--text-2); }
+.dchart .vlbl.over { fill: var(--bad); font-weight: 700; }
+.legend-row .sw.dash { background: none; border-top: 2px dashed var(--text); height: 0; width: 14px; border-radius: 0; vertical-align: 3px; }
+.itemrow, .txl { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; cursor: pointer; color: inherit; }
+.itemrow { display: grid; grid-template-columns: 1fr auto minmax(90px, 160px) 56px 14px; gap: 12px; align-items: center; padding: 11px 2px; font-size: 14px; }
+.itemrow small { color: var(--muted); font-size: 12px; }
+.itemrow:last-child, .txl:last-child { border-bottom: 0; }
+@media (max-width: 600px) { .itemrow { grid-template-columns: 1fr auto 12px; } .itemrow .cbar, .itemrow .cpct { display: none; } }
+.mtab { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr 56px; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.mtab.head { color: var(--muted); font-size: 12px; }
+.mtab > :nth-child(n+2) { text-align: right; }
+.mtab:last-child { border-bottom: 0; }
+@media (max-width: 600px) { .mtab { grid-template-columns: 1.3fr 1fr 1fr 48px; } }
+.txl { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; padding: 9px 2px; font-size: 14px; }
+.txl .d { color: var(--muted); font-size: 12.5px; }

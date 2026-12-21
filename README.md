@@ -9,7 +9,7 @@ A web app (PWA) for recording monthly spending. Paste your notes, each item is s
   - Optional dates: `12/11 sate 45k`, or a heading line such as `12 Nov` that applies to the lines below it.
   - Lines starting with `+` are recorded as income (`+ Gaji 70jt`).
   - Several items in one line: `kopi 25rb, roti 15rb`.
-- **Automatic categories**: keywords are tried first. Corrections you make are remembered, so the same item is recognized next time.
+- **Automatic categories**: keywords are tried first. Corrections you make are remembered, so the same item is recognized next time, also when only part of it is written (after *Pastel Mak Cik*, both *Mak Cik* and *Pastel* are filled in and marked as a guess).
 - **AI (Claude)** only for items not recognized by keywords (optional, needs an API key).
 - **Share from the Notes app** (Android): after installing the app, select text in Notes → *Share* → *Catatan Finansial*.
 - **Excel export** (.xlsx): a Summary sheet, one sheet per month (same layout as the template) and a Transactions sheet.

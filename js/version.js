@@ -1,7 +1,8 @@
 // Versi aplikasi. Naikkan setiap rilis. CHANGELOG hanya catatan pengembang (tidak ditampilkan di aplikasi).
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.1';
 
 export const CHANGELOG = [
+  { v: '2.1', date: 'Dec 2026', en: ['Learns per word: a correction also helps when the text is slightly different', 'When two keywords match, the first one written wins (Kopi susu = Kopi)', 'Add: the button is now "Input transactions"'], id: ['Belajar per kata: koreksi juga dipakai saat tulisannya sedikit beda', 'Bila dua kata kunci cocok, yang ditulis lebih dulu dipakai (Kopi susu = Kopi)', 'Catat: tombolnya sekarang "Input transaksi"'] },
   { v: '2.0.1', date: 'Dec 2026',
     en: ['Budget: income shows what was received, and is separate from the spending plan', 'Notes: the button says how many items were read'],
     id: ['Budget: pemasukan menampilkan yang sudah diterima, dan terpisah dari plan pengeluaran', 'Catatan: tombol menyebut jumlah item yang terbaca'] },

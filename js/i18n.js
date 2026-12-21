@@ -265,6 +265,8 @@ const D = {
   'se.last': ['Last backup: {v}. A reminder appears here (and a red dot on Settings) after 7 days.', 'Backup terakhir: {v}. Pengingat muncul di sini (dan titik merah di menu Pengaturan) kalau lewat 7 hari.'],
   'se.neverLower': ['never', 'belum pernah'],
   'se.daysAgo': ['{d} ({n} days ago)', '{d} ({n} hari lalu)'],
+  'se.persistOn': ['Storage on this device is protected from automatic cleanup.', 'Penyimpanan di perangkat ini terlindung dari pembersihan otomatis.'],
+  'se.persistOff': ['Storage on this device is not protected from automatic cleanup when space runs low. Keep regular backups.', 'Penyimpanan di perangkat ini belum terlindung dari pembersihan otomatis saat memori penuh. Tetap backup rutin.'],
   'se.share': ['Share backup (Gmail, WhatsApp, Drive…)', 'Bagikan backup (Gmail, WhatsApp, Drive…)'],
   'se.download': ['Download backup', 'Download backup'],
   'se.restore': ['Restore backup', 'Restore backup'],

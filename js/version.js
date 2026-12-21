@@ -1,7 +1,10 @@
 // Versi aplikasi. Naikkan setiap rilis. CHANGELOG hanya catatan pengembang (tidak ditampilkan di aplikasi).
-export const APP_VERSION = '1.7.1';
+export const APP_VERSION = '1.7.2';
 
 export const CHANGELOG = [
+  { v: '1.7.2', date: 'Dec 2026',
+    en: ['Opens from the device copy after 3 seconds when the internet is slow or missing', 'Asks the browser to protect the app storage from automatic cleanup'],
+    id: ['Terbuka dari salinan di perangkat setelah 3 detik bila internet lambat atau tidak ada', 'Meminta browser melindungi penyimpanan aplikasi dari pembersihan otomatis'] },
   { v: '1.7.1', date: 'Dec 2026',
     en: ['Check for update now bypasses the browser cache and does not ask for the PIN again'],
     id: ['Cek pembaruan kini melewati cache browser dan tidak menanyakan PIN lagi'] },

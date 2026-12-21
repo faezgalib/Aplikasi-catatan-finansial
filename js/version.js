@@ -1,7 +1,10 @@
 // Versi aplikasi. Naikkan setiap rilis. CHANGELOG hanya catatan pengembang (tidak ditampilkan di aplikasi).
-export const APP_VERSION = '1.7.2';
+export const APP_VERSION = '2.0';
 
 export const CHANGELOG = [
+  { v: '2.0', date: 'Dec 2026',
+    en: ['New look on every screen: one large figure per page, navigation at the bottom, deep blue theme', 'Overview: donut shows the share of income, including what is left', 'Trends on their own page; bills to pay as a checklist with what is already paid', 'Shorter Settings with one page per topic', 'Fix: entries made before 7 am were dated the day before'],
+    id: ['Tampilan baru di semua layar: satu angka besar per halaman, menu di bawah, tema biru tua', 'Ringkasan: donut menunjukkan porsi dari pemasukan, termasuk yang tersisa', 'Tren punya halaman sendiri; tagihan rutin jadi daftar centang lengkap dengan yang sudah dibayar', 'Pengaturan lebih singkat, satu halaman per topik', 'Perbaikan: catatan sebelum jam 7 pagi tercatat tanggal kemarin'] },
   { v: '1.7.2', date: 'Dec 2026',
     en: ['Opens from the device copy after 3 seconds when the internet is slow or missing', 'Asks the browser to protect the app storage from automatic cleanup'],
     id: ['Terbuka dari salinan di perangkat setelah 3 detik bila internet lambat atau tidak ada', 'Meminta browser melindungi penyimpanan aplikasi dari pembersihan otomatis'] },

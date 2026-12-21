@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseNotes, categorize, toRupiah } from '../js/parser.js';
+import { parseNotes, categorize, buildMemory, toRupiah } from '../js/parser.js';
 import { DEFAULT_CATEGORIES as C } from '../js/defaults.js';
 
 test('format angka', () => {
@@ -63,4 +63,38 @@ test('kategori sesuai sheet Transport & Lain-lain', () => {
   assert.equal(categorize('Perpanjang SIM', C).itemId, 'dokumen');
   assert.equal(categorize('Kado kondangan', C).itemId, 'kado-kondangan');
   assert.equal(categorize('Grab food', C).itemId, 'dining-out');
+});
+
+test('belajar per kata dari koreksi', () => {
+  const pets = { catId: 'pets', itemId: 'pakan' };
+  const learned = { 'xyzzy cempaka': pets, 'beli zork': pets };
+  const cat = (d, tx = []) => categorize(d, C, learned, buildMemory(learned, tx));
+  assert.equal(cat('Xyzzy').itemId, 'pakan');
+  assert.equal(cat('Xyzzy').source, 'guess');
+  assert.equal(cat('cempaka 2').itemId, 'pakan');
+  assert.equal(cat('xyzzy cempaka').source, 'learned');
+  assert.equal(cat('beli kunci').source, 'none', 'kata umum tidak menebak');
+  assert.equal(cat('Xyzzy bensin').itemId, 'bensin', 'kata kunci tetap didahulukan');
+  // kata yang sama dipakai untuk item lain di riwayat: jangan menebak
+  const mixed = [{ desc: 'Cempaka hotel', catId: 'food', itemId: 'dining-out' }];
+  assert.equal(cat('cempaka 2', mixed).source, 'none');
+  // tanpa koreksi manual, riwayat saja tidak dipakai
+  assert.equal(categorize('hotel', C, {}, buildMemory({}, mixed)).source, 'none');
+  // item yang sudah dihapus tidak ditebak
+  const gone = { 'foobar': { catId: 'pets', itemId: 'hilang' } };
+  assert.equal(categorize('foobar baz', C, gone, buildMemory(gone, [])).source, 'none');
+});
+
+test('dua kata kunci sama panjang: yang ditulis lebih dulu', () => {
+  assert.equal(categorize('Kopi susu', C).itemId, 'kopi');
+  assert.equal(categorize('Susu kopi', C).itemId, 'bahan-pokok');
+});
+
+test('Pastel Mak Cik: cukup sekali dikoreksi', () => {
+  assert.equal(categorize('Pastel Mak CIk', C).source, 'none');
+  const learned = { 'pastel mak cik': { catId: 'food', itemId: 'dining-out' } };
+  const memory = buildMemory(learned, []);
+  for (const d of ['Pastel Mak Cik', 'Mak CIk', 'pastel', 'Pastel 2 pcs', 'Beli pastel', 'mak cik sore']) {
+    assert.equal(categorize(d, C, learned, memory).itemId, 'dining-out', d);
+  }
 });

@@ -1,4 +1,4 @@
-import { parseNotes, categorize, normalizeText } from './parser.js';
+import { parseNotes, categorize, buildMemory, normalizeText } from './parser.js';
 import * as store from './store.js';
 import { exportExcel } from './export.js';
 import { categorizeWithAI } from './ai.js';
@@ -437,11 +437,12 @@ function buildReview(text) {
   const st = store.getState();
   const { entries, skipped } = readNotes(text);
   const paid = recurringPaidMap();
+  const memory = buildMemory(st.learned, st.transactions);
   const rows = entries.map((e) => {
     if (e.isIncome) return { ...e, include: true, source: 'income' };
-    const c = categorize(e.desc, st.categories, st.learned);
+    const c = categorize(e.desc, st.categories, st.learned, memory);
     // Item rutin yang sudah dibayar bulan ini: jangan ikut tersimpan kecuali dicentang lagi (cegah dobel).
-    return { ...e, include: !paid[c.itemId]?.paid, catId: c.catId, itemId: c.itemId, source: c.source, touched: false };
+    return { ...e, include: !paid[c.itemId]?.paid, catId: c.catId, itemId: c.itemId, source: c.source, hint: c.keyword, touched: false };
   });
   ui.review = { rows, skipped };
 }
@@ -459,6 +460,7 @@ function viewReview() {
   const noteOf = (r) => {
     const p = !r.isIncome && paid[r.itemId];
     if (p?.paid) return `<small class="warn">${t('b.recPaid', { d: esc(shortDate(p.paidDate)) })}</small>`;
+    if (r.source === 'guess') return `<small class="warn">${t('b.guess', { w: esc(r.hint) })}</small>`;
     if (r.source === 'ai') return `<small>${t('b.ai')}</small>`;
     return '';
   };
@@ -612,9 +614,10 @@ function openTxDialog(tx) {
   $('#txGuard').textContent = guard ? t('mo.other', { m: monthLabel(ui.month) }) : '';
 
   f.catId.onchange = () => { f.itemId.innerHTML = itemOptions(f.catId.value); };
+  const memory = buildMemory(st.learned, st.transactions);
   f.desc.oninput = () => {
     if (tx) return;
-    const c = categorize(f.desc.value, st.categories, st.learned);
+    const c = categorize(f.desc.value, st.categories, st.learned, memory);
     if (c.catId) { f.catId.value = c.catId; f.itemId.innerHTML = itemOptions(c.catId, c.itemId); }
   };
   $('#txCancel').onclick = () => dlg.close();
@@ -971,6 +974,11 @@ const ACTIONS = {
 const saveQuiet = () => { store.save(); toast(t('c.saved'), 1000); };
 // Hanya angka besar yang diperbarui: menggambar ulang di sini membuat ketukan ke tombol Simpan hilang.
 const refreshSum = (rows) => { $('.money', app).outerHTML = big(rows.reduce((a, r) => a + r.amount, 0)); };
+/** Baris lain dengan tulisan yang sama ikut kategori yang baru dipilih, kecuali sudah dipilih sendiri. */
+function sameText(i) {
+  const rows = ui.review.rows, src = rows[i], key = normalizeText(src.desc);
+  for (const r of rows) if (r !== src && !r.isIncome && !r.touched && normalizeText(r.desc) === key) Object.assign(r, { catId: src.catId, itemId: src.itemId, source: 'manual' });
+}
 const CHANGES = {
   month: (_, el) => { if (el.value) setMonth(el.value); },
   rdesc: (i, el) => { ui.review.rows[i].desc = el.value.trim(); },
@@ -980,9 +988,10 @@ const CHANGES = {
     const c = catOf(el.value);
     if (!c) return;
     Object.assign(ui.review.rows[i], { catId: c.id, itemId: (c.items.find((x) => /lainnya|other/i.test(x.name)) || c.items[0]).id, touched: true, source: 'manual' });
+    sameText(i);
     render();
   },
-  ritem: (i, el) => { Object.assign(ui.review.rows[i], { itemId: el.value, touched: true, source: 'manual' }); render(); },
+  ritem: (i, el) => { Object.assign(ui.review.rows[i], { itemId: el.value, touched: true, source: 'manual' }); sameText(i); render(); },
   bamt: (i, el) => { ui.bills[i].amount = parseAmount(el.value); refreshSum(ui.bills); },
   plan: (id, el) => {
     const m = store.ensureMonth(ui.month), v = parseAmount(el.value);

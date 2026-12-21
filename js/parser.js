@@ -157,15 +157,51 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Kata umum yang tidak menunjuk ke kategori mana pun.
+const COMMON = new Set(('dan di ke dari yang untuk buat sama lagi beli bayar bayaran makan minum isi ulang baru lama besar kecil pagi siang sore malam '
+  + 'hari minggu bulan tahun bulanan mingguan harian senin selasa rabu kamis jumat sabtu anak anak2 istri suami papa mama kakak adik rumah kantor '
+  + 'transfer cash tunai via online total sisa biaya uang harga the for and with buy pay').split(' '));
+const wordsOf = (norm) => [...new Set(norm.split(' '))].filter((w) => w.length >= 3 && /[a-z]/.test(w) && !COMMON.has(w));
+
+/**
+ * Ingatan per kata, untuk tulisan yang belum pernah persis sama.
+ * Sebuah kata dipakai hanya bila pernah ada di koreksi manual DAN hampir selalu (>= 80%) menunjuk item yang sama
+ * di semua catatan sebelumnya, supaya kata umum tidak menebak sembarangan.
+ * @returns {Map<string, {catId, itemId}>}
+ */
+export function buildMemory(learned = {}, transactions = []) {
+  const phrases = new Map();
+  for (const x of transactions) phrases.set(normalizeText(x.desc), x);
+  for (const [key, hit] of Object.entries(learned)) phrases.set(key, hit); // koreksi terakhir menang
+  const votes = new Map();
+  for (const [phrase, { catId, itemId }] of phrases) {
+    for (const w of wordsOf(phrase)) {
+      if (!votes.has(w)) votes.set(w, new Map());
+      const v = votes.get(w), k = JSON.stringify([catId, itemId]);
+      v.set(k, (v.get(k) || 0) + 1);
+    }
+  }
+  const memory = new Map();
+  for (const w of new Set(Object.keys(learned).flatMap(wordsOf))) {
+    const v = [...votes.get(w)].sort((a, b) => b[1] - a[1]);
+    if (v[0][1] / v.reduce((a, x) => a + x[1], 0) < 0.8) continue;
+    const [catId, itemId] = JSON.parse(v[0][0]);
+    memory.set(w, { catId, itemId });
+  }
+  return memory;
+}
+
 /**
  * Tentukan kategori untuk deskripsi.
- * Urutan: (1) pernah dikoreksi persis sama, (2) bagian dari koreksi sebelumnya, (3) kata kunci terpanjang.
+ * Urutan: (1) pernah dikoreksi persis sama, (2) bagian dari koreksi sebelumnya, (3) kata kunci terpanjang
+ * (bila sama panjang: yang disebut lebih dulu), (4) kata dari koreksi sebelumnya (tebakan).
  * @param {string} desc
  * @param {Array} categories
  * @param {Object} learned  { "kopi kenangan": {catId, itemId} }
- * @returns {{catId, itemId, source:'learned'|'keyword'|'none', keyword?}}
+ * @param {Map} [memory]  hasil buildMemory
+ * @returns {{catId, itemId, source:'learned'|'keyword'|'guess'|'none', keyword?}}
  */
-export function categorize(desc, categories, learned = {}) {
+export function categorize(desc, categories, learned = {}, memory = null) {
   const norm = normalizeText(desc);
   if (!norm) return { catId: null, itemId: null, source: 'none' };
   const valid = (hit) => {
@@ -190,12 +226,19 @@ export function categorize(desc, categories, learned = {}) {
         const k = normalizeText(kw);
         if (!k) continue;
         if (new RegExp(`(^|\\s)${escapeRe(k)}(\\s|$)`).test(norm)) {
-          if (!best || k.length > best.len) best = { catId: c.id, itemId: it.id, len: k.length, keyword: k };
+          const at = ` ${norm} `.indexOf(` ${k} `);
+          if (!best || k.length > best.len || (k.length === best.len && at < best.at)) best = { catId: c.id, itemId: it.id, len: k.length, at, keyword: k };
         }
       }
     }
   }
   if (best) return { catId: best.catId, itemId: best.itemId, source: 'keyword', keyword: best.keyword };
+
+  // Semua kata yang dikenal harus menunjuk item yang sama; bila bertentangan, biarkan pengguna memilih.
+  const hits = memory ? wordsOf(norm).filter((w) => memory.has(w) && valid(memory.get(w))) : [];
+  if (hits.length && hits.every((w) => memory.get(w).itemId === memory.get(hits[0]).itemId)) {
+    return { ...memory.get(hits[0]), source: 'guess', keyword: hits[0] };
+  }
   return { catId: null, itemId: null, source: 'none' };
 }
 

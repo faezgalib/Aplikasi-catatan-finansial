@@ -117,6 +117,7 @@ const D = {
   'rv.asking': ['Asking AI…', 'Menanyakan AI…'],
   'rv.needAmount': ['Fill in the amount for "{n}" first, or untick it.', 'Isi dulu nominal "{n}", atau lepas centangnya.'],
   'b.recPaid': ['Already paid {d}', 'Sudah dibayar {d}'],
+  'b.guess': ['Guessed from "{w}"', 'Ditebak dari "{w}"'],
   'b.ai': ['Chosen by AI', 'Dipilih AI'],
   'ai.done': ['AI categorized {a} of {b} items. Please check.', 'AI mengkategorikan {a} dari {b} item. Silakan periksa.'],
   'ai.fail': ['AI failed: {e}', 'AI gagal: {e}'],

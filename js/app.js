@@ -418,14 +418,20 @@ function viewDetail() {
 const getDraft = () => { try { return localStorage.getItem('catfin.draft') || ''; } catch { return ''; } };
 const setDraft = (v) => { try { if (v) localStorage.setItem('catfin.draft', v); else localStorage.removeItem('catfin.draft'); } catch {} };
 
+const readNotes = (text) => parseNotes(text, { refYear: Number(ui.month.slice(0, 4)), smallNumberThousands: store.getState().settings.smallNumberThousands });
+/** Teks tombol utama mengikuti jumlah item yang terbaca di catatan. */
+function nextLabel() {
+  const n = getDraft().trim() ? readNotes(getDraft()).entries.length : 0;
+  return t(!n ? 'in.next' : n === 1 ? 'in.next1' : 'in.nextN', { n });
+}
 function viewAdd() {
   if (ui.add === 'review' && ui.review) return viewReview();
   if (ui.add === 'bills') return viewBills();
   const rec = store.recurringEntries(ui.month);
   const due = rec.filter((r) => !r.paid).length;
-  return `<section class="full"><header class="head"><h1>${t('in.title', { m: esc(monthName(ui.month)) })}</h1></header>${monthGuard()}
-    <textarea id="notes" aria-label="${esc(t('in.notes'))}" placeholder="Kopi 35rb&#10;Bensin 150rb&#10;12/11 Sate 45rb&#10;+ Gaji 70jt" spellcheck="false">${esc(getDraft())}</textarea>
-    <div class="acts">${btn(t('in.review'), 'review', 'go')}${btn(t('in.paste'), 'paste')}${btn(t('in.clear'), 'clear')}${btn(t('in.single'), 'new')}${btn(due ? t('in.bills', { n: due }) : t('in.billsNone'), 'bills')}</div></section>`;
+  return `<section class="full"><header class="head"><h1>${t('in.title', { m: esc(monthName(ui.month)) })}</h1></header><p class="under">${t('in.how')}</p>${monthGuard()}
+    <textarea id="notes" aria-label="${esc(t('in.notes'))}" placeholder="Kopi 35rb&#10;Bensin 150rb&#10;+ Gaji 70jt" spellcheck="false">${esc(getDraft())}</textarea>
+    <div class="acts">${btn(nextLabel(), 'review', 'go', getDraft().trim() ? '' : 'disabled')}${btn(t('in.paste'), 'paste')}${btn(t('in.clear'), 'clear', '', getDraft() ? '' : 'hidden')}${btn(t('in.single'), 'new')}${btn(due ? t('in.bills', { n: due }) : t('in.billsNone'), 'bills')}</div></section>`;
 }
 
 function recurringPaidMap() {
@@ -434,8 +440,7 @@ function recurringPaidMap() {
 
 function buildReview(text) {
   const st = store.getState();
-  const [y] = ui.month.split('-').map(Number);
-  const { entries, skipped } = parseNotes(text, { refYear: y, smallNumberThousands: st.settings.smallNumberThousands });
+  const { entries, skipped } = readNotes(text);
   const paid = recurringPaidMap();
   const rows = entries.map((e) => {
     if (e.isIncome) return { ...e, include: true, source: 'income' };
@@ -473,7 +478,7 @@ function viewReview() {
       <span class="d">${esc(shortDate(r.date))}</span>
       <input class="n" data-ch="ramt:${i}" id="ramt${i}" inputmode="numeric" autocomplete="off" value="${fmtInput(r.amount)}" aria-label="${esc(t('dl.amount'))}"></div>`).join('')}</div>
     ${skipped.length ? `<p class="note">${t('rv.skipped')} ${skipped.map(esc).join(', ')}</p>` : ''}
-    <div class="acts">${btn(t('rv.save', { n: on.length }), 'save', 'go', unknown || !on.length ? 'disabled' : '')}${unknown && st.settings.apiKey ? btn(asking ? t('rv.asking') : t('rv.ai'), 'askai', 'strong', asking ? 'disabled' : '') : ''}</div></section>`;
+    <div class="acts">${btn(t(on.length === 1 ? 'rv.save1' : 'rv.save', { n: on.length }), 'save', 'go', unknown || !on.length ? 'disabled' : '')}${unknown && st.settings.apiKey ? btn(asking ? t('rv.asking') : t('rv.ai'), 'askai', 'strong', asking ? 'disabled' : '') : ''}</div></section>`;
 }
 
 async function runAI() {
@@ -643,16 +648,26 @@ function openTxDialog(tx) {
 
 // ---------- budget ----------
 const planOf = (c, m) => c.items.reduce((a, i) => a + Number(m.budget[i.id] || 0), 0);
-const incomeOf = (m) => m.income.reduce((a, x) => a + Number(x.projected || 0), 0);
+/** Pemasukan bulan ini: yang sudah diterima; bila belum ada, perkiraannya (aturan yang sama dengan Ringkasan). */
+function incomeOf(m) {
+  const sum = (k) => m.income.reduce((a, x) => a + Number(x[k] || 0), 0);
+  const got = sum('actual');
+  return { v: got || sum('projected'), got: got > 0 };
+}
+function incomeCard(m) {
+  const { v, got } = incomeOf(m);
+  return `<span>${t('bu.income')}</span><b>${num(v)}</b><small class="${v ? '' : 'none'}">${t(got ? 'bu.incGot' : v ? 'bu.incWait' : 'bu.incNone')}</small>`;
+}
 function budgetHero(m) {
-  const plan = cats().reduce((a, c) => a + planOf(c, m), 0), inc = incomeOf(m);
+  const plan = cats().reduce((a, c) => a + planOf(c, m), 0), inc = incomeOf(m).v;
   return `${big(plan)}<p class="under">${!inc ? t('bu.planned') : inc < plan ? t('bu.overInc', { v: rp(plan - inc) }) : t('bu.free', { v: rp(inc - plan) })}</p>`;
 }
 /** Perbarui total tanpa menggambar ulang, supaya kolom yang sedang diisi tidak kehilangan fokus. */
 function refreshBudget() {
   const m = store.ensureMonth(ui.month);
   $('#budHero').innerHTML = budgetHero(m);
-  $$('#budMenu [data-sum]').forEach((el) => { el.textContent = num(el.dataset.sum === '_income' ? incomeOf(m) : planOf(catOf(el.dataset.sum), m)); });
+  $$('#budMenu [data-sum]').forEach((el) => { el.textContent = num(planOf(catOf(el.dataset.sum), m)); });
+  $('#budMenu .inccard').innerHTML = incomeCard(m);
 }
 
 function viewBudget() {
@@ -662,20 +677,20 @@ function viewBudget() {
   const item = (id, name, color, sum) => `<button type="button" class="${ui.budCat === id ? 'on' : ''}" ${act('budcat:' + id)}><span class="nm">${color ? swatch(color) : ''}${esc(name)}</span><em data-sum="${esc(id)}">${num(sum)}</em></button>`;
   const prev = shiftMonth(ui.month, -1);
   return `<section><div class="plane">${monthHead(btn(t('bu.copy', { m: esc(monthName(prev)) }), 'copyplan', 'r'))}<div id="budHero">${budgetHero(m)}</div></div>
-    <div class="body split"><div class="menu" id="budMenu">${item('_income', t('bu.income'), '', incomeOf(m))}<hr>${cats().map((c) => item(c.id, c.name, colors[c.id], planOf(c, m))).join('')}${btn(t('bu.addCat'), 'newcat', 'add')}</div>
+    <div class="body split"><div class="menu" id="budMenu"><button type="button" class="inccard ${ui.budCat === '_income' ? 'on' : ''}" ${act('budcat:_income')}>${incomeCard(m)}</button><h2 class="h">${t('bu.byCat')}</h2>${cats().map((c) => item(c.id, c.name, colors[c.id], planOf(c, m))).join('')}${btn(t('bu.addCat'), 'newcat', 'add')}</div>
     <div id="budPane">${ui.budCat === '_income' ? incomePane(m) : ui.budEdit ? editPane(catOf(ui.budCat)) : planPane(catOf(ui.budCat), m)}</div></div></section>`;
 }
-const amountField = (ch, v, label) => `<input class="n" data-ch="${esc(ch)}" inputmode="numeric" autocomplete="off" placeholder="0" value="${fmtInput(v)}" aria-label="${esc(label)}">`;
+const amountField = (ch, v, label, empty = '0') => `<input class="n" data-ch="${esc(ch)}" inputmode="numeric" autocomplete="off" placeholder="${empty}" value="${fmtInput(v)}" aria-label="${esc(label)}">`;
 function incomePane(m) {
-  return `<div class="pt"><h2>${t('bu.income')}</h2></div>
-    <div class="row inc hd"><i></i><span>${t('bu.plan')}</span><span>${t('bu.actual')}</span><i></i></div>
-    ${m.income.map((x) => `<div class="row inc"><input data-ch="iname:${x.id}" value="${esc(x.name)}" aria-label="${esc(t('bu.incName'))}">${amountField('iplan:' + x.id, x.projected, `${x.name}, ${t('bu.plan')}`)}${amountField('iact:' + x.id, x.actual, `${x.name}, ${t('bu.actual')}`)}${btn('×', 'delinc:' + x.id, 'xx', `aria-label="${esc(t('dl.del'))} ${esc(x.name)}"`)}</div>`).join('')}
+  return `<div class="pt"><h2>${t('bu.incFor', { m: esc(monthName(ui.month)) })}</h2></div>
+    <div class="row inc hd"><i></i><span>${t('bu.expected')}</span><span>${t('bu.actual')}</span><i></i></div>
+    ${m.income.map((x) => `<div class="row inc"><input data-ch="iname:${x.id}" value="${esc(x.name)}" aria-label="${esc(t('bu.incName'))}">${amountField('iplan:' + x.id, x.projected, `${x.name}, ${t('bu.expected')}`, '–')}${amountField('iact:' + x.id, x.actual, `${x.name}, ${t('bu.actual')}`, '–')}${btn('×', 'delinc:' + x.id, 'xx', `aria-label="${esc(t('dl.del'))} ${esc(x.name)}"`)}</div>`).join('')}
     ${btn(t('bu.addIncome'), 'addinc', 'txt')}
     <div class="field prevbal"><span>${t('bu.prevBal')}</span>${amountField('prevbal', m.prevBalance, t('bu.prevBal'))}</div>`;
 }
 function planPane(c, m) {
   const tag = (i) => [i.fixed && t('bu.fixed'), i.recurring && t('bu.rutin')].filter(Boolean).join(', ');
-  return `<div class="pt"><h2>${esc(c.name)}</h2>${btn(t('bu.edit'), 'budedit', 'txt')}</div>
+  return `<div class="pt"><h2>${esc(t('bu.planFor', { c: c.name }))}</h2>${btn(t('bu.edit'), 'budedit', 'txt')}</div>
     ${c.items.map((i) => `<div class="row bi"><span>${esc(i.name)}</span><em>${tag(i)}</em>${amountField('plan:' + i.id, m.budget[i.id], i.name)}</div>`).join('')}`;
 }
 function editPane(c) {
@@ -981,7 +996,7 @@ const CHANGES = {
   },
   iname: (id, el) => { incomeById(id).name = el.value.trim() || incomeById(id).name; saveQuiet(); },
   iplan: (id, el) => { incomeById(id).projected = parseAmount(el.value); saveQuiet(); refreshBudget(); },
-  iact: (id, el) => { incomeById(id).actual = parseAmount(el.value); saveQuiet(); },
+  iact: (id, el) => { incomeById(id).actual = parseAmount(el.value); saveQuiet(); refreshBudget(); },
   prevbal: (_, el) => { store.ensureMonth(ui.month).prevBalance = parseAmount(el.value); saveQuiet(); },
   cname: (_, el) => { const c = catOf(ui.budCat); c.name = el.value.trim() || c.name; saveQuiet(); $('#budMenu .on .nm').lastChild.textContent = c.name; },
   ctype: (_, el) => { catOf(ui.budCat).type = el.value; saveQuiet(); },
@@ -1003,7 +1018,12 @@ app.addEventListener('keydown', (e) => {
 });
 app.addEventListener('change', (e) => { const c = e.target.dataset.ch; if (c) { const [name, arg] = split(c); CHANGES[name](arg, e.target); } });
 app.addEventListener('input', (e) => {
-  if (e.target.id === 'notes') setDraft(e.target.value);
+  if (e.target.id === 'notes') {
+    setDraft(e.target.value);
+    const go = $('[data-a="review"]', app);
+    go.textContent = nextLabel(); go.disabled = !e.target.value.trim();
+    $('[data-a="clear"]', app).hidden = !e.target.value;
+  }
   if (e.target.id === 'txSearch') {
     ui.txFilter.q = e.target.value;
     const list = txList();

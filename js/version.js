@@ -1,7 +1,8 @@
 // Versi aplikasi. Naikkan setiap rilis. CHANGELOG hanya catatan pengembang (tidak ditampilkan di aplikasi).
-export const APP_VERSION = '2.1.2';
+export const APP_VERSION = '2.2';
 
 export const CHANGELOG = [
+  { v: '2.2', date: 'Dec 2026', en: ['New donut: thinner, rounded slices that move between months; tap one to see its amount', 'Small categories are grouped as Others'], id: ['Donut baru: lebih tipis, membulat, dan bergerak saat ganti bulan; ketuk untuk melihat nominalnya', 'Kategori kecil digabung menjadi Lainnya'] },
   { v: '2.1.2', date: 'Dec 2026', en: ['Online shopping is categorized by the item, not the shop (Tokopedia sepatu lari = Running)'], id: ['Belanja online dikategorikan menurut barangnya, bukan tokonya (Tokopedia sepatu lari = Running)'] },
   { v: '2.1.1', date: 'Dec 2026', en: ['Titles, buttons and labels use capitals consistently', 'Finds the main word: first in Indonesian (nasi goreng ayam), last in English (chicken fried rice)', 'Also learns names from saved transactions, not only from corrections'], id: ['Huruf besar konsisten di judul, tombol, dan label', 'Mengenali kata inti: di depan untuk Indonesia (nasi goreng ayam), di belakang untuk Inggris (chicken fried rice)', 'Juga belajar nama dari transaksi yang tersimpan, tidak hanya dari koreksi'] },
   { v: '2.1', date: 'Dec 2026', en: ['Learns per word: a correction also helps when the text is slightly different', 'Add: the button is now "Input transactions"'], id: ['Belajar per kata: koreksi juga dipakai saat tulisannya sedikit beda', 'Catat: tombolnya sekarang "Input transaksi"'] },

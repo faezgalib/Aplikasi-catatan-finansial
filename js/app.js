@@ -996,6 +996,7 @@ function renderSettings() {
       <h3>${t('se.backup')}</h3>
       ${needsBackup() ? `<div class="banner warn"><div><b>${age === null ? t('se.never') : t('se.lastAgo', { n: age })}</b><br><small>${t('se.onlyHere')}</small></div></div>` : ''}
       <p class="hint">${t('se.last', { v: `<b>${esc(lastTxt)}</b>` })}</p>
+      <p class="hint">${ui.persisted === true ? t('se.persistOn') : ui.persisted === false ? t('se.persistOff') : ''}</p>
       <div class="row"><button class="btn primary" id="shareBackup">${t('se.share')}</button></div>
       <div class="row">
         <button class="btn" id="backup">${t('se.download')}</button>
@@ -1195,6 +1196,16 @@ document.addEventListener('visibilitychange', () => {
   if (ui.month !== currentMonth()) { ui.month = currentMonth(); store.ensureMonth(ui.month); }
   if (ui.view === 'detail') setView(ui.detailFrom || 'dashboard'); else render();
 });
+
+// Minta Chrome/Android tidak membersihkan penyimpanan aplikasi ini secara otomatis
+// (melindungi salinan offline dan data keuangan saat memori perangkat penuh).
+(async () => {
+  try {
+    if (!navigator.storage?.persisted) return;
+    ui.persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    if (ui.view === 'settings') renderSettings();
+  } catch {}
+})();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,6 +1,6 @@
 # Catatan Finansial
 
-A web app (PWA) for recording monthly spending. Paste your notes, each item is sorted into its category automatically, and the dashboard shows the same figures as the *Personal monthly budget* Excel template: projected vs actual, a donut chart per category, saving to income ratio, fixed cost ratio and food & groceries ratio.
+A web app (PWA) for recording monthly spending. Paste your notes, each item is sorted into its category automatically, and the overview shows what is left this month, a donut with each category's share of income, and actual vs plan per category. The calculations follow the *Personal monthly budget* Excel template.
 
 ## Main features
 
@@ -15,7 +15,7 @@ A web app (PWA) for recording monthly spending. Paste your notes, each item is s
 - **Excel export** (.xlsx): a Summary sheet, one sheet per month (same layout as the template) and a Transactions sheet.
 - **Budget**: projected cost per item, multiple income sources, previous savings balance, editing categories/items/keywords. A new month automatically copies the previous month's projections.
 - **English and Indonesian** (Settings → Language, English by default), and a number format option: `Rp70.000.000` or `Rp70,000,000`.
-- **Works offline**, data is stored only in this device's browser. Use *Download backup* regularly.
+- **Works offline**, data is stored only in this device's browser. Use *Settings → Backup* regularly.
 
 ## Running locally
 
@@ -41,7 +41,10 @@ Note: GitHub Pages for a private repo requires a paid GitHub plan. An alternativ
 | `js/store.js` | localStorage storage and the monthly summary calculations |
 | `js/app.js` | User interface |
 | `js/ai.js` | Categorization via the Claude API |
+| `js/i18n.js` | Texts in English and Indonesian, number and date formats |
+| `js/lock.js` | PIN lock |
 | `js/export.js` | Excel export |
+| `fonts/` | Schibsted Grotesk (SIL Open Font License) |
 | `vendor/` | SheetJS (xlsx 0.18.5) and the Anthropic SDK (1.2.0) bundled for the browser |
 
 ## Calculation definitions (same as the Excel template)
@@ -49,7 +52,9 @@ Note: GitHub Pages for a private repo requires a paid GitHub plan. An alternativ
 - Total actual expense = all categories, **including** Savings.
 - Balance this month = actual income − total actual expense.
 - Saving to income = *Saving* category ÷ actual income.
-- Fixed cost (non food) = categories of type *Fixed cost* ÷ actual income (default: Housing, Transportation, Education).
+- Fixed cost (non food) = items marked *Fixed* ÷ actual income.
 - Food & groceries = categories of type *Food* ÷ actual income (default: Groceries, Food & Beverage).
 
-Category types can be changed in the Budget menu.
+Category types and the *Fixed* mark can be changed in the Budget menu (*Edit category*).
+
+If no income has been received yet, the overview uses the planned income for the balance and shares.

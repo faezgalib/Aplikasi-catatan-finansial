@@ -53,18 +53,23 @@ function build() {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.innerHTML = `
-    <div class="lock-box">
-      <div class="lock-ico">🔒</div>
-      <h2 class="lock-title"></h2>
-      <p class="lock-msg" aria-live="polite"></p>
-      <div class="lock-dots">${'<i></i>'.repeat(PIN_LEN)}</div>
+    <div class="lock-in">
+      <div>
+        <h2 class="lock-title"></h2>
+        <p class="lock-msg" aria-live="polite"></p>
+        <div class="lock-dots">${'<i></i>'.repeat(PIN_LEN)}</div>
+        <button type="button" class="txt lock-forgot"></button>
+      </div>
       <div class="lock-pad">
         ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-k="${n}">${n}</button>`).join('')}
         <button type="button" class="lock-alt" data-k="cancel"></button>
         <button type="button" data-k="0">0</button>
-        <button type="button" data-k="del" class="lock-del">⌫</button>
+        <button type="button" data-k="del" class="lock-alt lock-del">⌫</button>
       </div>
-      <button type="button" class="lock-forgot"></button>
+    </div>
+    <div class="lock-lost" hidden>
+      <h2></h2><p></p>
+      <div class="acts"><button type="button" class="go lock-back"></button><button type="button" class="dn lock-erase"></button></div>
     </div>`;
   document.body.appendChild(overlay);
 }
@@ -87,22 +92,31 @@ function prompt(mode, { title, onForgot } = {}) {
   const setTitle = () => { $('.lock-title').textContent = mode === 'set' ? (first ? t('lk.repeat') : (title || t('lk.create'))) : (title || t('lk.enter')); };
   const draw = () => dots.forEach((d, i) => d.classList.toggle('on', i < buf.length));
   const msg = (t, bad) => { const m = $('.lock-msg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
-  const cancelBtn = $('.lock-alt');
+  const cancelBtn = $('[data-k="cancel"]');
   cancelBtn.textContent = mode === 'unlock' ? '' : t('lk.cancel');
   $('.lock-forgot').textContent = t('lk.forgot');
   $('.lock-del').setAttribute('aria-label', t('lk.del'));
   cancelBtn.disabled = mode === 'unlock';
   $('.lock-forgot').hidden = mode !== 'unlock';
   setTitle(); draw(); msg('');
+  overlay.classList.remove('wait');
+  const lost = (on) => { $('.lock-in').hidden = on; $('.lock-lost').hidden = !on; };
+  lost(false);
+  $('.lock-lost h2').textContent = t('lk.lostT');
+  $('.lock-lost p').textContent = t('lk.lostSub');
+  $('.lock-back').textContent = t('lk.retry');
+  $('.lock-erase').textContent = t('lk.erase');
 
   const penaltyLeft = () => Math.max(0, (read().until || 0) - Date.now());
   const showPenalty = () => {
     clearInterval(timer);
     const tick = () => {
       const left = penaltyLeft();
-      if (!left) { clearInterval(timer); msg(''); return; }
+      overlay.classList.toggle('wait', !!left);
+      if (!left) { clearInterval(timer); setTitle(); msg(''); return; }
       const total = Math.ceil(left / 1000);
-      msg(t('lk.locked', { t: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}` }), true);
+      $('.lock-title').textContent = t('lk.wait', { t: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}` });
+      msg(t('lk.locked'));
     };
     tick(); timer = setInterval(tick, 1000);
   };
@@ -145,6 +159,7 @@ function prompt(mode, { title, onForgot } = {}) {
       if (buf.length === PIN_LEN) setTimeout(submit, 120);
     };
     function onKey(e) {
+      if ($('.lock-in').hidden) return;
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === 'Backspace') press('del');
       else if (e.key === 'Escape') press('cancel');
@@ -155,7 +170,13 @@ function prompt(mode, { title, onForgot } = {}) {
     overlay.onclick = (e) => {
       const k = e.target.closest('[data-k]')?.dataset.k;
       if (k) press(k);
-      if (e.target.closest('.lock-forgot') && onForgot) onForgot();
+      if (e.target.closest('.lock-forgot') && onForgot) lost(true);
+      if (e.target.closest('.lock-back')) { delete $('.lock-erase').dataset.armed; $('.lock-erase').textContent = t('lk.erase'); lost(false); }
+      const er = e.target.closest('.lock-erase');
+      if (er && onForgot) {
+        if (er.dataset.armed) onForgot();
+        else { er.dataset.armed = '1'; er.textContent = t('lk.eraseSure'); }
+      }
     };
   });
 }

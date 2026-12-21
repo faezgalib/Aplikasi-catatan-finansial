@@ -9,57 +9,35 @@
   <meta name="referrer" content="no-referrer">
   <title>Catatan Finansial</title>
   <meta name="description" content="Catat pengeluaran dari notes, kategorikan otomatis, lihat dashboard bulanan.">
-  <meta name="theme-color" content="#244a55">
+  <meta name="theme-color" content="#003b57">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <button class="icon-btn" id="prevMonth" data-i18n-aria="nav.prev" aria-label="Previous month">‹</button>
-    <div class="month-label">
-      <span id="monthLabel"></span>
-      <input type="month" id="monthPicker" data-i18n-aria="nav.pick" aria-label="Pick a month">
-    </div>
-    <button class="icon-btn" id="nextMonth" data-i18n-aria="nav.next" aria-label="Next month">›</button>
-  </header>
+  <main id="app"></main>
 
-  <main id="app">
-    <section class="view" id="view-dashboard"></section>
-    <section class="view" id="view-input"></section>
-    <section class="view" id="view-tx"></section>
-    <section class="view" id="view-budget"></section>
-    <section class="view" id="view-settings"></section>
-    <section class="view" id="view-detail"></section>
-  </main>
-
-  <nav class="bottomnav" aria-label="Menu">
-    <button data-view="dashboard"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v8h8"/></svg></span><span data-i18n="nav.dashboard">Dashboard</span></button>
-    <button data-view="input"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span data-i18n="nav.input">Input Notes</span></button>
-    <button data-view="tx"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span><span data-i18n="nav.tx">Transactions</span></button>
-    <button data-view="budget"><span class="ico"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span data-i18n="nav.budget">Budget</span></button>
-    <button data-view="settings"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span><span data-i18n="nav.settings">Settings</span></button>
+  <nav class="rail" aria-label="Menu">
+    <button type="button" data-view="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">Overview</span></button>
+    <button type="button" data-view="input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="nav.add">Add</span></button>
+    <button type="button" data-view="tx"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span data-i18n="nav.tx">Transactions</span></button>
+    <button type="button" data-view="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span data-i18n="nav.budget">Budget</span></button>
+    <button type="button" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg><span data-i18n="nav.settings">Settings</span></button>
   </nav>
 
-  <dialog id="txDialog">
-    <form method="dialog" id="txForm" class="dialog-body">
-      <h3 id="txDialogTitle"></h3>
-      <p id="txGuard" class="banner warn guard" hidden></p>
-      <label><span data-i18n="dl.desc">Description</span><input name="desc" required autocomplete="off"></label>
-      <div class="row2">
-        <label><span data-i18n="dl.amount">Amount (Rp)</span><input name="amount" class="num" inputmode="numeric" required autocomplete="off"></label>
-        <label><span data-i18n="dl.date">Date</span><input name="date" type="date"></label>
-      </div>
-      <label><span data-i18n="dl.cat">Category</span><select name="catId"></select></label>
-      <label><span data-i18n="dl.item">Item</span><select name="itemId"></select></label>
-      <label class="check"><input type="checkbox" name="learn" checked> <span data-i18n="dl.learn">Remember this category for future notes</span></label>
-      <div class="dialog-actions">
-        <button type="button" class="btn ghost danger" id="txDelete" data-i18n="dl.del">Delete</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn ghost" id="txCancel" data-i18n="dl.cancel">Cancel</button>
-        <button type="submit" class="btn primary" data-i18n="dl.save">Save</button>
-      </div>
+  <dialog id="txDialog" class="sheet" aria-labelledby="txTitle">
+    <form method="dialog" id="txForm">
+      <header class="head"><button type="button" class="back" id="txCancel"><span id="txTitle"></span></button></header>
+      <p id="txGuard" class="guard" hidden></p>
+      <label class="amt"><i>Rp</i><input name="amount" inputmode="numeric" autocomplete="off" placeholder="0" data-i18n-aria="dl.amount" aria-label="Amount"></label>
+      <label class="field"><span data-i18n="dl.desc">For</span><input name="desc" autocomplete="off"></label>
+      <label class="field"><span data-i18n="dl.cat">Category</span><select name="catId"></select></label>
+      <label class="field"><span data-i18n="dl.item">Item</span><select name="itemId"></select></label>
+      <label class="field"><span data-i18n="dl.date">Date</span><input name="date" type="date"></label>
+      <label class="field sws"><span data-i18n="dl.learn">Remember this category</span><input type="checkbox" role="switch" class="sw2" name="learn" checked></label>
+      <div class="acts"><button type="submit" class="go" data-i18n="dl.save">Save</button><button type="button" id="txDelete"></button></div>
     </form>
   </dialog>
 

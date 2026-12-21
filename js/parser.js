@@ -153,21 +153,53 @@ export function parseNotes(text, opts = {}) {
   return { entries, skipped };
 }
 
-function escapeRe(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const set = (s) => new Set(s.split(/\s+/));
+// Kata umum yang tidak menunjuk ke kategori mana pun.
+const COMMON = set(`dan di ke dari yang untuk buat sama lagi beli bayar bayaran makan minum isi ulang baru lama besar kecil pagi siang sore malam
+  hari minggu bulan tahun bulanan mingguan harian senin selasa rabu kamis jumat sabtu anak anak2 istri suami papa mama kakak adik rumah kantor
+  transfer cash tunai via online total sisa biaya uang harga pcs bungkus porsi botol kotak the for and with buy pay from`);
+
+// ---------- pengetahuan bawaan tentang makanan ----------
+// Bahan mentah + cara masak = makanan jadi: "ayam goreng", "fried chicken".
+const RAW_ID = set('ayam ikan daging sapi kambing bebek telur tahu tempe udang cumi kepiting kerang lele gurame iga sayur terong kentang singkong pisang jagung roti ubi');
+const COOKED_ID = set('goreng bakar geprek penyet panggang kukus rebus krispi crispy asap kremes balado kecap mentega rica pop katsu pecel suwir tepung betutu taliwang kuah dadar ceplok mendoan bulat gejrot asem lodeh');
+const RAW_EN = set('chicken beef fish rice egg eggs duck pork lamb shrimp prawn squid tofu potato potatoes vegetable vegetables ribs wings corn banana noodle noodles');
+const COOKED_EN = set('fried grilled roast roasted baked steamed boiled crispy smoked bbq barbecue scrambled stir');
+// Nama masakan yang selalu berarti makanan jadi.
+const DISH = set(`pastel risol risoles lumpia gorengan bubur lontong ketoprak pempek siomay batagor seblak pecel rawon gulai rendang sop gado ketupat dimsum
+  ramen sushi bento katsu kebab donat cireng cilok kwetiau bihun pecak geprek soup sandwich steak curry salad satay porridge pasta spaghetti donut bowl boba`);
+// Kata setelah bahan makanan yang membuatnya bukan makanan: "rice cooker", "fish tank".
+const NOT_FOOD = set('cooker tank oil tray maker');
+// Kata atau frasa yang artinya sama dengan kata kunci lain; kategorinya mengikuti kata kunci itu.
+const SAME_AS = {
+  'milk tea': 'makan', 'thai tea': 'makan', 'es teh': 'makan', 'es jeruk': 'makan', 'es krim': 'makan', 'ice cream': 'makan', 'fish and chips': 'makan',
+  'belanja online': 'shopee', 'online shop': 'shopee', 'online shopping': 'shopee',
+  chicken: 'ayam', beef: 'daging', meat: 'daging', fish: 'ikan', rice: 'beras', egg: 'telur', eggs: 'telur', milk: 'susu', bread: 'roti',
+  vegetable: 'sayur', vegetables: 'sayur', fruit: 'buah', fruits: 'buah', noodle: 'mie', noodles: 'mie', breakfast: 'sarapan', restaurant: 'resto',
+  fuel: 'bensin', petrol: 'bensin', gasoline: 'bensin', parking: 'parkir', electricity: 'listrik', haircut: 'cukur', gift: 'kado', medicine: 'obat',
+  doctor: 'dokter', soap: 'sabun', detergent: 'deterjen', school: 'sekolah', book: 'buku', books: 'buku', toy: 'mainan', donation: 'donasi',
+  savings: 'tabungan', gold: 'emas', movie: 'bioskop', movies: 'bioskop',
+};
+const EN = new Set([...Object.keys(SAME_AS), ...RAW_EN, ...COOKED_EN, ...set(`soup sandwich steak curry salad satay porridge pasta spaghetti donut coffee tea juice water ice
+  cream cake snack snacks lunch dinner food the and for of with from at in on to my new car wash shoes shirt bag kids running race ticket tickets monthly bill bills
+  house home birthday wedding course game games beans toys powder bar oil pet turtle dog cat bowl cooker tank gym membership member subscription`)]);
+const ID = new Set([...RAW_ID, ...COOKED_ID, ...Object.values(SAME_AS), ...COMMON, ...set(`nasi kopi teh sate bakso soto es jus kue warung pasar bubur gado sop rendang
+  goreng padang tol parkir listrik air galon gaji les`)].filter((w) => !EN.has(w)));
+const PREPOSITION = set('for of with from at in on to');
+
+/** Bahasa Inggris bila kata Inggrisnya lebih banyak daripada kata Indonesia; selain itu dianggap Indonesia. */
+function isEnglish(words) {
+  const n = (dict) => words.filter((w) => dict.has(w)).length;
+  return n(EN) > n(ID);
 }
 
-// Kata umum yang tidak menunjuk ke kategori mana pun.
-const COMMON = new Set(('dan di ke dari yang untuk buat sama lagi beli bayar bayaran makan minum isi ulang baru lama besar kecil pagi siang sore malam '
-  + 'hari minggu bulan tahun bulanan mingguan harian senin selasa rabu kamis jumat sabtu anak anak2 istri suami papa mama kakak adik rumah kantor '
-  + 'transfer cash tunai via online total sisa biaya uang harga the for and with buy pay').split(' '));
 const wordsOf = (norm) => [...new Set(norm.split(' '))].filter((w) => w.length >= 3 && /[a-z]/.test(w) && !COMMON.has(w));
 
 /**
- * Ingatan per kata, untuk tulisan yang belum pernah persis sama.
- * Sebuah kata dipakai hanya bila pernah ada di koreksi manual DAN hampir selalu (>= 80%) menunjuk item yang sama
- * di semua catatan sebelumnya, supaya kata umum tidak menebak sembarangan.
- * @returns {Map<string, {catId, itemId}>}
+ * Ingatan per kata dari catatan sebelumnya, untuk tulisan yang belum pernah persis sama.
+ * Sebuah kata dipakai hanya bila hampir selalu (>= 80%) menunjuk item yang sama, supaya kata umum tidak menebak sembarangan.
+ * sure = pernah ada di koreksi manual; selain itu hanya dari riwayat transaksi.
+ * @returns {Map<string, {catId, itemId, sure}>}
  */
 export function buildMemory(learned = {}, transactions = []) {
   const phrases = new Map();
@@ -181,65 +213,89 @@ export function buildMemory(learned = {}, transactions = []) {
       v.set(k, (v.get(k) || 0) + 1);
     }
   }
+  const sure = new Set(Object.keys(learned).flatMap(wordsOf));
   const memory = new Map();
-  for (const w of new Set(Object.keys(learned).flatMap(wordsOf))) {
-    const v = [...votes.get(w)].sort((a, b) => b[1] - a[1]);
+  for (const [w, tally] of votes) {
+    const v = [...tally].sort((a, b) => b[1] - a[1]);
     if (v[0][1] / v.reduce((a, x) => a + x[1], 0) < 0.8) continue;
     const [catId, itemId] = JSON.parse(v[0][0]);
-    memory.set(w, { catId, itemId });
+    memory.set(w, { catId, itemId, sure: sure.has(w) });
   }
   return memory;
 }
 
 /**
  * Tentukan kategori untuk deskripsi.
- * Urutan: (1) pernah dikoreksi persis sama, (2) bagian dari koreksi sebelumnya, (3) kata kunci terpanjang
- * (bila sama panjang: yang disebut lebih dulu), (4) kata dari koreksi sebelumnya (tebakan).
+ * 1. Tulisan yang persis sama pernah dikoreksi: ikuti koreksi itu.
+ * 2. Kumpulkan semua kata yang dikenal (koreksi, kata kunci, nama masakan), lalu pilih KATA INTI-nya:
+ *    bahasa Indonesia = yang paling depan ("nasi goreng ayam" = nasi goreng, "pastel ayam" = pastel),
+ *    bahasa Inggris = yang paling belakang ("chicken fried rice" = fried rice), sebelum kata seperti "with" / "for".
+ * 3. Tidak ada yang dikenal: tebak dari kata di riwayat transaksi.
  * @param {string} desc
  * @param {Array} categories
  * @param {Object} learned  { "kopi kenangan": {catId, itemId} }
  * @param {Map} [memory]  hasil buildMemory
  * @returns {{catId, itemId, source:'learned'|'keyword'|'guess'|'none', keyword?}}
  */
-export function categorize(desc, categories, learned = {}, memory = null) {
+export function categorize(desc, categories, learned = {}, memory = new Map()) {
   const norm = normalizeText(desc);
-  if (!norm) return { catId: null, itemId: null, source: 'none' };
-  const valid = (hit) => {
-    const c = categories.find((x) => x.id === hit.catId);
-    return c && c.items.some((i) => i.id === hit.itemId);
+  const none = { catId: null, itemId: null, source: 'none' };
+  if (!norm) return none;
+  const valid = (hit) => categories.find((x) => x.id === hit.catId)?.items.some((i) => i.id === hit.itemId);
+  if (learned[norm] && valid(learned[norm])) return { catId: learned[norm].catId, itemId: learned[norm].itemId, source: 'learned' };
+
+  const words = norm.split(' ');
+  const found = []; // { from, to, rank, catId, itemId, source, keyword }; rank kecil menang bila letaknya sama persis
+  const add = (from, len, rank, hit, source) => found.push({ from, to: from + len, rank, catId: hit.catId, itemId: hit.itemId, source, keyword: words.slice(from, from + len).join(' ') });
+  const search = (phrase, rank, hit, source) => {
+    const p = phrase.split(' ');
+    for (let i = 0; i + p.length <= words.length; i++) if (p.every((w, k) => w === words[i + k])) add(i, p.length, rank, hit, source);
   };
 
-  if (learned[norm] && valid(learned[norm])) return { ...learned[norm], source: 'learned' };
-
-  let best = null;
-  for (const [key, hit] of Object.entries(learned)) {
-    if (key.length < 3 || !valid(hit)) continue;
-    if (new RegExp(`(^|\\s)${escapeRe(key)}(\\s|$)`).test(norm)) {
-      if (!best || key.length > best.len) best = { ...hit, len: key.length, keyword: key };
-    }
-  }
-  if (best) return { catId: best.catId, itemId: best.itemId, source: 'learned', keyword: best.keyword };
-
+  for (const [key, hit] of Object.entries(learned)) if (key.length >= 3 && valid(hit)) search(key, 0, hit, 'learned');
+  const owner = new Map(); // kata kunci -> item
   for (const c of categories) {
     for (const it of c.items) {
       for (const kw of it.keywords || []) {
         const k = normalizeText(kw);
-        if (!k) continue;
-        if (new RegExp(`(^|\\s)${escapeRe(k)}(\\s|$)`).test(norm)) {
-          const at = ` ${norm} `.indexOf(` ${k} `);
-          if (!best || k.length > best.len || (k.length === best.len && at < best.at)) best = { catId: c.id, itemId: it.id, len: k.length, at, keyword: k };
-        }
+        if (k && !owner.has(k)) { owner.set(k, { catId: c.id, itemId: it.id }); search(k, 1, owner.get(k), 'keyword'); }
       }
     }
   }
-  if (best) return { catId: best.catId, itemId: best.itemId, source: 'keyword', keyword: best.keyword };
+  for (const [phrase, kw] of Object.entries(SAME_AS)) if (owner.has(kw)) search(phrase, 3, owner.get(kw), 'keyword');
+  const meal = owner.get('makan') || owner.get('nasi') || owner.get('resto');
+  words.forEach((w, i) => {
+    const next = words[i + 1];
+    if (meal && ((RAW_ID.has(w) && COOKED_ID.has(next)) || (COOKED_EN.has(w) && RAW_EN.has(next)))) add(i, 2, 2, meal, 'keyword');
+    if (meal && DISH.has(w)) add(i, 1, 2, meal, 'keyword');
+    const m = memory.get(w);
+    if (m?.sure && valid(m)) add(i, 1, 2.5, m, 'guess');
+  });
 
-  // Semua kata yang dikenal harus menunjuk item yang sama; bila bertentangan, biarkan pengguna memilih.
-  const hits = memory ? wordsOf(norm).filter((w) => memory.has(w) && valid(memory.get(w))) : [];
-  if (hits.length && hits.every((w) => memory.get(w).itemId === memory.get(hits[0]).itemId)) {
-    return { ...memory.get(hits[0]), source: 'guess', keyword: hits[0] };
+  // Buang yang merupakan bagian dari frasa lebih panjang ("ayam" di dalam "ayam goreng").
+  const span = (x) => x.to - x.from;
+  let hits = found.filter((a) => !found.some((b) => b !== a && b.from <= a.from && b.to >= a.to && (span(b) > span(a) || b.rank < a.rank)));
+  if (hits.length) {
+    const en = isEnglish(words);
+    if (en) {
+      // Bahan mentah bukan inti bila ada nama masakan ("rice bowl chicken") atau bila berikutnya nama alat ("rice cooker").
+      const raw = (x) => span(x) === 1 && x.source === 'keyword' && (RAW_EN.has(x.keyword) || RAW_ID.has(x.keyword)) && x.itemId !== meal?.itemId;
+      const dish = meal && hits.some((x) => x.itemId === meal.itemId);
+      hits = hits.filter((x) => !raw(x) || !(dish || NOT_FOOD.has(words[x.to])));
+      if (!hits.length) return none;
+      const cut = words.findIndex((w) => PREPOSITION.has(w));
+      const before = cut > 0 ? hits.filter((x) => x.to <= cut) : [];
+      if (before.length) hits = before;
+    }
+    const head = hits.reduce((a, b) => ((en ? b.to > a.to : b.from < a.from) ? b : a));
+    return { catId: head.catId, itemId: head.itemId, source: head.source, keyword: head.keyword };
   }
-  return { catId: null, itemId: null, source: 'none' };
+
+  const past = wordsOf(norm).filter((w) => memory.has(w) && valid(memory.get(w)));
+  const first = past.length && memory.get(past[0]);
+  // Semua kata yang diingat harus sepakat; bila bertentangan, biarkan pengguna memilih.
+  if (first && past.every((w) => memory.get(w).itemId === first.itemId)) return { catId: first.catId, itemId: first.itemId, source: 'guess', keyword: past[0] };
+  return none;
 }
 
 export function formatRp(n, { sign = false } = {}) {

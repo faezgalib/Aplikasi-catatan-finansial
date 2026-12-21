@@ -71,6 +71,8 @@ const D = {
   'tr.K': ['K', 'rb'],
   // detail kategori / item
   'dt.back': ['Back', 'Kembali'],
+  'dt.used': ['Used of plan', 'Terpakai dari plan'],
+  'h.vsPlan': ['Spending vs plan', 'Pengeluaran vs plan'],
   'dt.from': ['from {v}', 'dari {v}'],
   'dt.of': ['of {v}', 'dari {v}'],
   'dt.items': ['Items', 'Item'],

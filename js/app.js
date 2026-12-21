@@ -146,8 +146,8 @@ const currentMonth = () => store.monthKey();
 const shortDate = (d) => (d ? fmtDate(d + 'T00:00', { day: 'numeric', month: 'short' }) : '');
 /** Nama bulan; tahun ditulis hanya bila bukan tahun berjalan. */
 const monthName = (key) => (key.slice(0, 4) === currentMonth().slice(0, 4) ? monthLabel(key).replace(/\s*\d{4}$/, '') : monthLabel(key));
-/** Angka ringkas untuk label grafik: 55,3 M / 55,3 jt. */
-const brief = (v) => (v >= 1e6 ? `${String(Math.round(v / 1e5) / 10).replace('.', decimalSep())} ${t('tr.M')}` : `${Math.round(v / 1e3)} ${t('tr.K')}`);
+/** Angka ringkas untuk label grafik: 55 M / 55 jt; di bawah 10 juta dengan satu desimal. */
+const brief = (v) => (v >= 1e6 ? `${String(v >= 1e7 ? Math.round(v / 1e6) : Math.round(v / 1e5) / 10).replace('.', decimalSep())} ${t('tr.M')}` : `${Math.round(v / 1e3)} ${t('tr.K')}`);
 
 function shiftMonth(key, delta) {
   const [y, m] = key.split('-').map(Number);
@@ -188,6 +188,13 @@ function status(actual, plan, good) {
   if (Math.round(d) === 0) return [t('st.on'), ''];
   if (good) return d < 0 ? [t('st.above', { v: num(d) }), 'good'] : [t('st.to', { v: num(d) }), ''];
   return d < 0 ? [t('st.over', { v: num(d) }), 'over'] : [t('st.left', { v: num(d) }), ''];
+}
+
+/** Persentase terpakai dari plan: [teks, kelas]. Kuning mulai 80%, merah bila lewat, hijau bila lewat dan itu baik. */
+function planPct(actual, plan, good) {
+  if (!plan) return ['', ''];
+  const over = Math.round(actual - plan) > 0;
+  return [pct0(actual / plan), good ? (over ? 'good' : '') : over ? 'over' : actual / plan >= 0.8 ? 'warn' : ''];
 }
 
 // ---------- potongan tampilan ----------
@@ -313,6 +320,9 @@ function viewHome() {
   else sub = t(planned ? 'h.leftPlan' : 'h.left', { v: rp(base) });
   const note = !spent ? t('h.empty') : base && s.fixedActual ? t('h.fixed', { p: pct0(s.fixedActual / base) }) : '';
 
+  const tot = status(spent, s.totalProjected), totP = planPct(spent, s.totalProjected);
+  const totalRow = !s.totalProjected ? '' : `<button type="button" class="row cat tot" ${act('budget')}><span class="nm">${t('h.vsPlan')}</span><span class="n">${num(spent)}</span><span class="st">${tot[0]}</span><span class="pc ${totP[1]}">${totP[0]}</span><i class="pbar ${totP[1]}"><b style="width:${Math.min(100, (spent / s.totalProjected) * 100).toFixed(1)}%"></b></i></button>`;
+
   const trend = store.trend(ui.month, 6).map((d) => ({ key: d.key, v: d.expense }));
   const rec = store.recurringEntries(ui.month);
   const due = rec.filter((r) => !r.paid);
@@ -325,9 +335,9 @@ function viewHome() {
     <div class="plane">${monthHead()}${big(base ? left : spent)}<p class="under">${sub}</p>${note ? `<p class="under fix">${note}</p>` : ''}</div>
     <div class="ring ${sel ? 'dim' : ''}"><svg viewBox="-180 -180 360 360" role="group" aria-label="${esc(t('h.chart'))}">${donut(slices, whole)}</svg>
       <div class="ctr ${!sel && left < 0 && base ? 'over' : ''}"><b>${center[0]}</b><span>${esc(center[1])}</span></div></div>
-    <div class="body"><div class="${sel && sel.id !== '_left' ? 'dim' : ''}">${rows.map((c) => {
-      const st = status(c.actual, c.projected, catOf(c.id).overIsGood);
-      return `<button type="button" class="row cat ${ui.sel === c.id ? 'hit' : ''}" ${act('detail:' + c.id)}>${swatch(colors[c.id])}<span class="nm">${esc(c.name)}</span><span class="n">${num(c.actual)}</span><span class="st ${st[1]}">${st[0]}</span></button>`;
+    <div class="body">${totalRow}<div class="${sel && sel.id !== '_left' ? 'dim' : ''}">${rows.map((c) => {
+      const good = catOf(c.id).overIsGood, st = status(c.actual, c.projected, good), p = planPct(c.actual, c.projected, good);
+      return `<button type="button" class="row cat ${ui.sel === c.id ? 'hit' : ''}" ${act('detail:' + c.id)}>${swatch(colors[c.id])}<span class="nm">${esc(c.name)}</span><span class="n">${num(c.actual)}</span><span class="st ${st[1]}">${st[0]}</span><span class="pc ${p[1]}">${p[0]}</span></button>`;
     }).join('')}</div></div>
     <aside>
       <button type="button" ${act('trend')}><h2 class="h more">${t('h.spending')}</h2>${trend.length ? barChart(trend, { sel: ui.month, H: 92, label: true }) : `<p class="none">${t('d.noItems')}</p>`}</button>
@@ -395,6 +405,7 @@ function viewDetail() {
       ${barChart(hist.map((h) => ({ key: h.key, v: h.actual, plan: h.plan })), { sel: pt.key, a: 'point', H: 170, color, cls: 'big' })}
       <div class="facts">
         ${fact(t('dt.plan'), now.plan ? num(now.plan) : t('st.none'))}
+        ${now.plan ? fact(t('dt.used'), `<span class="pc ${planPct(now.actual, now.plan, good)[1]}">${planPct(now.actual, now.plan, good)[0]}</span>`) : ''}
         ${base ? fact(t('dt.share'), pct0(now.actual / base)) : ''}
         ${prev ? fact(esc(monthName(prev.key)), num(prev.actual)) : ''}
         ${avg == null ? '' : fact(t('dt.avg', { n: last6.length }), num(avg))}
@@ -842,6 +853,7 @@ const ACTIONS = {
   item: (itemId) => push('detail', { catId: ui.detail.catId, itemId }),
   trend: () => push('trend'),
   point: (key) => { ui.point = key; render(); },
+  budget: () => setView('budget'),
   income: () => { ui.budCat = '_income'; setView('budget'); },
 
   write: () => { ui.review = null; ui.bills = null; openAdd('write'); },

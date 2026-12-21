@@ -42,6 +42,7 @@ Note: GitHub Pages for a private repo requires a paid GitHub plan. An alternativ
 | `js/app.js` | User interface |
 | `js/ai.js` | Categorization via the Claude API |
 | `js/i18n.js` | Texts in English and Indonesian, number and date formats |
+| `js/donut.js` | The donut on the overview: slice shapes and motion, written for this app (no library) |
 | `js/lock.js` | PIN lock |
 | `js/export.js` | Excel export |
 | `fonts/` | Schibsted Grotesk (SIL Open Font License) |

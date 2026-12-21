@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { exportExcel } from './export.js';
 import { categorizeWithAI } from './ai.js';
 import * as lock from './lock.js';
+import { createDonut } from './donut.js';
 import { APP_VERSION } from './version.js';
 import {
   t, setLang, getLang, setNumberFormat, groupSep, decimalSep, groupDigits, rp, fmtInput, pct, monthLabel, shortMonth, fmtDate,
@@ -154,15 +155,16 @@ function shiftMonth(key, delta) {
   return store.monthKey(new Date(y, m - 1 + delta, 1));
 }
 
+const PLAIN = 'var(--c0)'; // kategori kecil, tanpa warna sendiri
 const SERIES = ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6', '--c7'];
 function catColorMap(summary) {
   // Tujuh kategori dengan pengeluaran terbesar bulan ini diberi warna (urutan warna mengikuti
-  // urutan daftar kategori, bukan peringkat); sisanya bergantian dua warna redup.
+  // urutan daftar kategori, bukan peringkat); sisanya satu warna redup.
   const s = summary || store.summarize(ui.month);
   const top = new Set(s.cats.filter((c) => c.actual > 0).sort((a, b) => b.actual - a.actual).slice(0, SERIES.length).map((c) => c.id));
   const map = {};
-  let slot = 0, rest = 0;
-  for (const c of cats()) map[c.id] = `var(${top.has(c.id) ? SERIES[slot++] : rest++ % 2 ? '--c8' : '--c0'})`;
+  let slot = 0;
+  for (const c of cats()) map[c.id] = top.has(c.id) ? `var(${SERIES[slot++]})` : PLAIN;
   return map;
 }
 const swatch = (color) => `<span class="sw" style="background:${color}"></span>`;
@@ -269,6 +271,7 @@ const VIEWS = {
 };
 function render(top = false) {
   $('#app').innerHTML = VIEWS[ui.view]();
+  if ($('#ring')) mountRing();
   const tab = tabOf();
   $$('.rail button').forEach((b) => {
     const on = b.dataset.view === tab;
@@ -280,23 +283,39 @@ function render(top = false) {
 }
 
 // ---------- ringkasan (Overview) ----------
-const R1 = 178, R0 = 108;
-function slicePath(a0, a1) {
-  if (a1 - a0 > 6.28) return `M0 ${-R1}A${R1} ${R1} 0 1 1 -.01 ${-R1}ZM0 ${-R0}A${R0} ${R0} 0 1 0 .01 ${-R0}Z`;
-  const gap = Math.min(1.6, ((a1 - a0) * R0) / 4);
-  const o = gap / R1, i = gap / R0, large = a1 - a0 > Math.PI ? 1 : 0;
-  const p = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
-  return `M${p(R1, a0 + o)}A${R1} ${R1} 0 ${large} 1 ${p(R1, a1 - o)}L${p(R0, a1 - i)}A${R0} ${R0} 0 ${large} 0 ${p(R0, a0 + i)}Z`;
+/** Kategori tanpa warna sendiri digabung menjadi satu irisan "Others", supaya donut tidak penuh serpihan. */
+const OTHERS = '_others';
+let ring = null, ringData = null;
+const ringMembers = (id) => (id === OTHERS ? ringData.others : [id]);
+
+function ringOptions() {
+  const { base, spent, over } = ringData;
+  return {
+    ...ringData,
+    label: t('h.chart'),
+    sel: ui.sel,
+    idle: { key: '_idle', value: base ? spent / base : 0, format: (v) => (base ? pct0(v) : ''), name: '', sub: base ? t('h.used') : '', cls: over ? 'big over' : 'big' },
+    read: (x) => ({ key: x.id, value: x.v, format: (v) => num(Math.round(v)), name: x.name, sub: base ? t('h.ofInc', { p: x.label }) : x.label }),
+  };
 }
-/** Donut: porsi tiap kategori dari pemasukan; bagian redup = yang belum terpakai. */
-function donut(slices, whole) {
-  let a = 0;
-  return slices.filter((s) => s.v > 0).map((s) => {
-    const share = s.v / whole, b = a + share * 2 * Math.PI, mid = (a + b) / 2, path = slicePath(a, b);
-    a = b;
-    const lbl = share > 0.04 && share < 1 ? `<text x="${(143 * Math.sin(mid)).toFixed(1)}" y="${(-143 * Math.cos(mid)).toFixed(1)}">${pct0(s.p)}</text>` : '';
-    return `<g ${act('slice:' + s.id)} class="${s.id === '_left' ? 'rest ' : ''}${ui.sel === s.id ? 'hit' : ''}" tabindex="0" role="button" aria-label="${esc(s.name)} ${pct0(s.p)}"><path fill="${s.color}" d="${path}"/>${lbl}</g>`;
-  }).join('');
+/** Sorot baris yang sesuai dengan irisan terpilih, tanpa menggambar ulang halaman. */
+function markRows() {
+  const ids = ui.sel && ui.sel !== '_left' ? ringMembers(ui.sel) : [];
+  $('#homeRows').classList.toggle('dim', ids.length > 0);
+  $$('#homeRows .row').forEach((el) => el.classList.toggle('hit', ids.includes(split(el.dataset.a)[1])));
+}
+function pickSlice(id) {
+  ui.sel = !id || ui.sel === id ? null : id;
+  ring.select(ui.sel);
+  markRows();
+}
+function mountRing() {
+  ring ||= createDonut(pickSlice);
+  $('#ring').replaceWith(ring.el);
+  ring.el.getBoundingClientRect();
+  ring.update(ringOptions());
+  if (!ringData.slices.some((x) => x.id === ui.sel)) ui.sel = null;
+  markRows();
 }
 
 function viewHome() {
@@ -308,11 +327,15 @@ function viewHome() {
   const left = base - spent;
   const rows = s.cats.filter((c) => c.actual || c.projected).sort((a, b) => b.actual - a.actual || b.projected - a.projected);
   const whole = Math.max(base, spent) || 1;
-  const slices = rows.map((c) => ({ id: c.id, name: c.name, v: c.actual, p: c.actual / (base || whole), color: colors[c.id] }));
-  if (left > 0) slices.push({ id: '_left', name: t('h.leftW'), v: left, p: left / base, color: 'var(--rest)' });
-  if (!base && !spent) slices.push({ id: '_left', name: t('h.leftW'), v: 1, p: 0, color: 'var(--rest)' });
-  const sel = slices.find((x) => x.id === ui.sel && x.v > 0);
-  const center = sel ? [pct0(sel.p), sel.name] : base ? [pct0(spent / base), t('h.used')] : ['', ''];
+  const slice = (id, name, v, color) => ({ id, name, v, color, share: v / whole, label: pct0(v / (base || whole)), rest: id === '_left' });
+  const used = rows.filter((c) => c.actual > 0);
+  const small = used.filter((c) => colors[c.id] === PLAIN);
+  const others = small.length > 1 ? small.map((c) => c.id) : [];
+  const slices = used.filter((c) => !others.includes(c.id)).map((c) => slice(c.id, c.name, c.actual, colors[c.id]));
+  if (others.length) slices.push(slice(OTHERS, t('c.others'), small.reduce((a, c) => a + c.actual, 0), PLAIN));
+  if (left > 0) slices.push(slice('_left', t('h.leftW'), left, 'var(--ink)'));
+  if (!base && !spent) slices.push({ ...slice('_left', t('h.leftW'), 0, 'var(--ink)'), share: 1, label: '' });
+  ringData = { slices, others, base, spent, over: base > 0 && left < 0 };
 
   let sub;
   if (!base) sub = `${t('h.spent')}. ${btn(t('h.addIncome'), 'income', 'lnk')}`;
@@ -333,11 +356,10 @@ function viewHome() {
 
   return `<section class="home">
     <div class="plane">${monthHead()}${big(base ? left : spent)}<p class="under">${sub}</p>${note ? `<p class="under fix">${note}</p>` : ''}</div>
-    <div class="ring ${sel ? 'dim' : ''}"><svg viewBox="-180 -180 360 360" role="group" aria-label="${esc(t('h.chart'))}">${donut(slices, whole)}</svg>
-      <div class="ctr ${!sel && left < 0 && base ? 'over' : ''}"><b>${center[0]}</b><span>${esc(center[1])}</span></div></div>
-    <div class="body">${totalRow}<div class="${sel && sel.id !== '_left' ? 'dim' : ''}">${rows.map((c) => {
+    <div id="ring"></div>
+    <div class="body">${totalRow}<div id="homeRows">${rows.map((c) => {
       const good = catOf(c.id).overIsGood, st = status(c.actual, c.projected, good), p = planPct(c.actual, c.projected, good);
-      return `<button type="button" class="row cat ${ui.sel === c.id ? 'hit' : ''}" ${act('detail:' + c.id)}>${swatch(colors[c.id])}<span class="nm">${esc(c.name)}</span><span class="n">${num(c.actual)}</span><span class="st ${st[1]}">${st[0]}</span><span class="pc ${p[1]}">${p[0]}</span></button>`;
+      return `<button type="button" class="row cat" ${act('detail:' + c.id)}>${swatch(colors[c.id])}<span class="nm">${esc(c.name)}</span><span class="n">${num(c.actual)}</span><span class="st ${st[1]}">${st[0]}</span><span class="pc ${p[1]}">${p[0]}</span></button>`;
     }).join('')}</div></div>
     <aside>
       <button type="button" ${act('trend')}><h2 class="h more">${t('h.spending')}</h2>${trend.length ? barChart(trend, { sel: ui.month, H: 92, label: true }) : `<p class="none">${t('d.noItems')}</p>`}</button>
@@ -861,7 +883,7 @@ const ACTIONS = {
   shift: (d) => setMonth(shiftMonth(ui.month, Number(d))),
   today: () => setMonth(currentMonth()),
   back: pop,
-  slice: (id) => { ui.sel = ui.sel === id ? null : id; render(); },
+  slice: pickSlice,
   detail: (catId) => push('detail', { catId, itemId: null }),
   item: (itemId) => push('detail', { catId: ui.detail.catId, itemId }),
   trend: () => push('trend'),

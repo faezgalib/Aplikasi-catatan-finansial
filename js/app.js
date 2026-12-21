@@ -419,11 +419,6 @@ const getDraft = () => { try { return localStorage.getItem('catfin.draft') || ''
 const setDraft = (v) => { try { if (v) localStorage.setItem('catfin.draft', v); else localStorage.removeItem('catfin.draft'); } catch {} };
 
 const readNotes = (text) => parseNotes(text, { refYear: Number(ui.month.slice(0, 4)), smallNumberThousands: store.getState().settings.smallNumberThousands });
-/** Teks tombol utama mengikuti jumlah item yang terbaca di catatan. */
-function nextLabel() {
-  const n = getDraft().trim() ? readNotes(getDraft()).entries.length : 0;
-  return t(!n ? 'in.next' : n === 1 ? 'in.next1' : 'in.nextN', { n });
-}
 function viewAdd() {
   if (ui.add === 'review' && ui.review) return viewReview();
   if (ui.add === 'bills') return viewBills();
@@ -431,7 +426,7 @@ function viewAdd() {
   const due = rec.filter((r) => !r.paid).length;
   return `<section class="full"><header class="head"><h1>${t('in.title', { m: esc(monthName(ui.month)) })}</h1></header><p class="under">${t('in.how')}</p>${monthGuard()}
     <textarea id="notes" aria-label="${esc(t('in.notes'))}" placeholder="Kopi 35rb&#10;Bensin 150rb&#10;+ Gaji 70jt" spellcheck="false">${esc(getDraft())}</textarea>
-    <div class="acts">${btn(nextLabel(), 'review', 'go', getDraft().trim() ? '' : 'disabled')}${btn(t('in.paste'), 'paste')}${btn(t('in.clear'), 'clear', '', getDraft() ? '' : 'hidden')}${btn(t('in.single'), 'new')}${btn(due ? t('in.bills', { n: due }) : t('in.billsNone'), 'bills')}</div></section>`;
+    <div class="acts">${btn(t('in.next'), 'review', 'go', getDraft().trim() ? '' : 'disabled')}${btn(t('in.paste'), 'paste')}${btn(t('in.clear'), 'clear', '', getDraft() ? '' : 'hidden')}${btn(t('in.single'), 'new')}${btn(due ? t('in.bills', { n: due }) : t('in.billsNone'), 'bills')}</div></section>`;
 }
 
 function recurringPaidMap() {
@@ -467,7 +462,7 @@ function viewReview() {
     if (r.source === 'ai') return `<small>${t('b.ai')}</small>`;
     return '';
   };
-  return `<section class="full">${backHead(t('in.notes'), 'write')}${big(exp || inc)}
+  return `<section class="full">${backHead(t('nav.add'), 'write')}${big(exp || inc)}
     <p class="under">${t(on.length === 1 ? 'rv.sum1' : 'rv.sum', { n: on.length, m: esc(monthName(ui.month)) })}${exp && inc ? `, ${t('rv.inc', { v: rp(inc) })}` : ''}${unknown ? `, ${t(unknown === 1 ? 'rv.unk1' : 'rv.unk', { n: unknown })}` : ''}</p>${monthGuard()}
     <div class="list">${rows.map((r, i) => `<div class="row rv ${r.include ? '' : 'off'}">
       <button type="button" class="tick ${r.include ? 'on' : ''}" role="checkbox" aria-checked="${!!r.include}" ${act('tick:' + i)} aria-label="${esc(t('rv.include'))} ${esc(r.desc)}">✓</button>
@@ -1021,7 +1016,7 @@ app.addEventListener('input', (e) => {
   if (e.target.id === 'notes') {
     setDraft(e.target.value);
     const go = $('[data-a="review"]', app);
-    go.textContent = nextLabel(); go.disabled = !e.target.value.trim();
+    go.disabled = !e.target.value.trim();
     $('[data-a="clear"]', app).hidden = !e.target.value;
   }
   if (e.target.id === 'txSearch') {

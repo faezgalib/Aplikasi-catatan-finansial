@@ -2,7 +2,7 @@
 export const APP_VERSION = '2.0.2';
 
 export const CHANGELOG = [
-  { v: '2.0.2', date: 'Dec 2026', en: ['Notes: the button is now "Categorize 3 items"'], id: ['Catatan: tombolnya sekarang "Kelompokkan 3 item"'] },
+  { v: '2.0.2', date: 'Dec 2026', en: ['Add: the button is now "Input transactions"'], id: ['Catat: tombolnya sekarang "Input transaksi"'] },
   { v: '2.0.1', date: 'Dec 2026',
     en: ['Budget: income shows what was received, and is separate from the spending plan', 'Notes: the button says how many items were read'],
     id: ['Budget: pemasukan menampilkan yang sudah diterima, dan terpisah dari plan pengeluaran', 'Catatan: tombol menyebut jumlah item yang terbaca'] },

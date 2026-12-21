@@ -65,36 +65,52 @@ test('kategori sesuai sheet Transport & Lain-lain', () => {
   assert.equal(categorize('Grab food', C).itemId, 'dining-out');
 });
 
-test('belajar per kata dari koreksi', () => {
+const id = (d, learned = {}, tx = []) => categorize(d, C, learned, buildMemory(learned, tx)).itemId;
+
+test('kata inti: bahasa Indonesia di depan', () => {
+  const cases = {
+    'dining-out': ['Nasi goreng ayam', 'Pastel ayam', 'Ayam goreng', 'Ayam geprek', 'Bubur ayam', 'Sate ayam', 'Mie ayam bakso', 'Soto daging', 'Tahu goreng', 'Ikan bakar', 'Roti bakar', 'Martabak telur', 'Nasi telur', 'Sop buah', 'Beli nasi ayam', 'Telur dadar', 'Es teh manis'],
+    'bahan-pokok': ['Ayam', 'Telur ayam', 'Daging sapi', 'Ayam 1 kg', 'Susu kopi', 'Bumbu nasi goreng', 'Bumbu rendang', 'Minyak goreng', 'Beras', 'Beli ayam di pasar'],
+    kopi: ['Kopi susu', 'Kopi roti'], 'parkir-tol': ['Parkir rumah sakit'], 'kado-kondangan': ['Kado buku'],
+    'jajan-sekolah': ['Jajan sekolah'], 'buku-atk': ['Buku sekolah'],
+  };
+  for (const [item, list] of Object.entries(cases)) for (const d of list) assert.equal(id(d), item, d);
+});
+
+test('kata inti: bahasa Inggris di belakang', () => {
+  const cases = {
+    'dining-out': ['Chicken fried rice', 'Fried chicken', 'Chicken noodle', 'Chicken soup', 'Beef steak', 'Grilled fish', 'Fried rice with chicken', 'Egg sandwich', 'Chicken fried rice for kids', 'Rice bowl chicken', 'Rice bowl ayam', 'Fried rice chicken', 'Milk tea', 'Fish and chips'],
+    'bahan-pokok': ['Chicken', 'Chicken eggs', 'Rice', 'Fresh milk', 'Milk for coffee'],
+    kopi: ['Milk coffee'], 'buku-atk': ['School books'], running: ['Running shoes', 'Running shirt'], membership: ['Gym membership'], 'online-shop': ['Belanja online'],
+  };
+  for (const [item, list] of Object.entries(cases)) for (const d of list) assert.equal(id(d), item, d);
+});
+
+test('alat dapur bukan bahan makanan', () => { assert.equal(id('Rice cooker'), null); });
+
+test('Pastel Mak Cik: sekali dicatat, bagian namanya ikut dikenali', () => {
+  const dining = { catId: 'food', itemId: 'dining-out' };
+  const list = ['Pastel Mak Cik', 'Mak CIk', 'pastel', 'Pastel ayam', 'Beli pastel', 'mak cik sore'];
+  // dari koreksi manual
+  for (const d of list) assert.equal(id(d, { 'pastel mak cik': dining }), 'dining-out', d);
+  // dari riwayat saja, tanpa pernah dikoreksi
+  for (const d of list) assert.equal(id(d, {}, [{ desc: 'Pastel Mak Cik', ...dining }]), 'dining-out', d);
+  assert.equal(id('Mak Cik'), null);
+});
+
+test('belajar per kata', () => {
   const pets = { catId: 'pets', itemId: 'pakan' };
   const learned = { 'xyzzy cempaka': pets, 'beli zork': pets };
   const cat = (d, tx = []) => categorize(d, C, learned, buildMemory(learned, tx));
-  assert.equal(cat('Xyzzy').itemId, 'pakan');
   assert.equal(cat('Xyzzy').source, 'guess');
   assert.equal(cat('cempaka 2').itemId, 'pakan');
   assert.equal(cat('xyzzy cempaka').source, 'learned');
   assert.equal(cat('beli kunci').source, 'none', 'kata umum tidak menebak');
-  assert.equal(cat('Xyzzy bensin').itemId, 'bensin', 'kata kunci tetap didahulukan');
-  // kata yang sama dipakai untuk item lain di riwayat: jangan menebak
+  assert.equal(cat('Xyzzy bensin').itemId, 'pakan', 'kata depan yang dipelajari didahulukan');
+  assert.equal(cat('Bensin xyzzy').itemId, 'bensin', 'kata kunci di depan didahulukan');
   const mixed = [{ desc: 'Cempaka hotel', catId: 'food', itemId: 'dining-out' }];
-  assert.equal(cat('cempaka 2', mixed).source, 'none');
-  // tanpa koreksi manual, riwayat saja tidak dipakai
-  assert.equal(categorize('hotel', C, {}, buildMemory({}, mixed)).source, 'none');
-  // item yang sudah dihapus tidak ditebak
-  const gone = { 'foobar': { catId: 'pets', itemId: 'hilang' } };
-  assert.equal(categorize('foobar baz', C, gone, buildMemory(gone, [])).source, 'none');
-});
-
-test('dua kata kunci sama panjang: yang ditulis lebih dulu', () => {
-  assert.equal(categorize('Kopi susu', C).itemId, 'kopi');
-  assert.equal(categorize('Susu kopi', C).itemId, 'bahan-pokok');
-});
-
-test('Pastel Mak Cik: cukup sekali dikoreksi', () => {
-  assert.equal(categorize('Pastel Mak CIk', C).source, 'none');
-  const learned = { 'pastel mak cik': { catId: 'food', itemId: 'dining-out' } };
-  const memory = buildMemory(learned, []);
-  for (const d of ['Pastel Mak Cik', 'Mak CIk', 'pastel', 'Pastel 2 pcs', 'Beli pastel', 'mak cik sore']) {
-    assert.equal(categorize(d, C, learned, memory).itemId, 'dining-out', d);
-  }
+  assert.equal(cat('cempaka 2', mixed).source, 'none', 'kata yang dipakai item lain tidak menebak');
+  assert.equal(id('Hotel bensin', {}, mixed), 'bensin', 'riwayat saja tidak mengalahkan kata kunci');
+  const gone = { foobar: { catId: 'pets', itemId: 'hilang' } };
+  assert.equal(id('foobar baz', gone), null, 'item yang sudah dihapus tidak ditebak');
 });

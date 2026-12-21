@@ -221,9 +221,10 @@ main { padding-bottom: var(--nav); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 10px 16px; }
 .menu .warn em { color: var(--bad); }
 .menu .add { color: var(--mid); }
+#budMenu .h { margin: 26px 16px 0; padding: 0 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; font-weight: 600; color: var(--ink); font-size: 15px; }
 #budMenu em { color: var(--ink); font-weight: 500; }
 /* pemasukan: dasar dari semua plan, jadi tampil sebagai kartu, bukan baris biasa */
-.menu .inccard { display: grid; justify-content: start; gap: 0; padding: 14px 16px 15px; margin-bottom: 14px; background: color-mix(in oklab, var(--plane) 72%, var(--bg)); font-weight: 400; }
+.menu .inccard { display: grid; justify-content: start; gap: 0; padding: 14px 16px 15px; margin-bottom: 0; background: color-mix(in oklab, var(--plane) 72%, var(--bg)); font-weight: 400; }
 .inccard span { font-weight: 600; }
 .inccard b { font-size: 30px; font-weight: 640; letter-spacing: -.035em; line-height: 1.15; margin-top: 4px; }
 .inccard small { font-size: 14px; color: var(--pmid); }

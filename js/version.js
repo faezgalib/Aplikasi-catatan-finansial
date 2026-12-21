@@ -3,8 +3,8 @@ export const APP_VERSION = '2.0.1';
 
 export const CHANGELOG = [
   { v: '2.0.1', date: 'Dec 2026',
-    en: ['Budget: income shows what was received, and stands out from the categories', 'Notes: the button says how many items were read'],
-    id: ['Budget: pemasukan menampilkan yang sudah diterima, dan lebih menonjol dari kategori', 'Catatan: tombol menyebut jumlah item yang terbaca'] },
+    en: ['Budget: income shows what was received, and is separate from the spending plan', 'Notes: the button says how many items were read'],
+    id: ['Budget: pemasukan menampilkan yang sudah diterima, dan terpisah dari plan pengeluaran', 'Catatan: tombol menyebut jumlah item yang terbaca'] },
   { v: '2.0', date: 'Dec 2026',
     en: ['New look on every screen: one large figure per page, navigation at the bottom, deep blue theme', 'Overview: donut shows the share of income, including what is left', 'Spending vs plan as a percentage, in total and per category (yellow from 80%)', 'Trends on their own page; bills to pay as a checklist with what is already paid', 'Shorter Settings with one page per topic', 'Fix: entries made before 7 am were dated the day before'],
     id: ['Tampilan baru di semua layar: satu angka besar per halaman, menu di bawah, tema biru tua', 'Ringkasan: donut menunjukkan porsi dari pemasukan, termasuk yang tersisa', 'Pengeluaran vs plan dalam persen, total dan per kategori (kuning mulai 80%)', 'Tren punya halaman sendiri; tagihan rutin jadi daftar centang lengkap dengan yang sudah dibayar', 'Pengaturan lebih singkat, satu halaman per topik', 'Perbaikan: catatan sebelum jam 7 pagi tercatat tanggal kemarin'] },

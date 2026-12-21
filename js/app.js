@@ -677,12 +677,12 @@ function viewBudget() {
   const item = (id, name, color, sum) => `<button type="button" class="${ui.budCat === id ? 'on' : ''}" ${act('budcat:' + id)}><span class="nm">${color ? swatch(color) : ''}${esc(name)}</span><em data-sum="${esc(id)}">${num(sum)}</em></button>`;
   const prev = shiftMonth(ui.month, -1);
   return `<section><div class="plane">${monthHead(btn(t('bu.copy', { m: esc(monthName(prev)) }), 'copyplan', 'r'))}<div id="budHero">${budgetHero(m)}</div></div>
-    <div class="body split"><div class="menu" id="budMenu"><button type="button" class="inccard ${ui.budCat === '_income' ? 'on' : ''}" ${act('budcat:_income')}>${incomeCard(m)}</button>${cats().map((c) => item(c.id, c.name, colors[c.id], planOf(c, m))).join('')}${btn(t('bu.addCat'), 'newcat', 'add')}</div>
+    <div class="body split"><div class="menu" id="budMenu"><button type="button" class="inccard ${ui.budCat === '_income' ? 'on' : ''}" ${act('budcat:_income')}>${incomeCard(m)}</button><h2 class="h">${t('bu.byCat')}</h2>${cats().map((c) => item(c.id, c.name, colors[c.id], planOf(c, m))).join('')}${btn(t('bu.addCat'), 'newcat', 'add')}</div>
     <div id="budPane">${ui.budCat === '_income' ? incomePane(m) : ui.budEdit ? editPane(catOf(ui.budCat)) : planPane(catOf(ui.budCat), m)}</div></div></section>`;
 }
 const amountField = (ch, v, label, empty = '0') => `<input class="n" data-ch="${esc(ch)}" inputmode="numeric" autocomplete="off" placeholder="${empty}" value="${fmtInput(v)}" aria-label="${esc(label)}">`;
 function incomePane(m) {
-  return `<div class="pt"><h2>${t('bu.income')}</h2></div>
+  return `<div class="pt"><h2>${t('bu.incFor', { m: esc(monthName(ui.month)) })}</h2></div>
     <div class="row inc hd"><i></i><span>${t('bu.expected')}</span><span>${t('bu.actual')}</span><i></i></div>
     ${m.income.map((x) => `<div class="row inc"><input data-ch="iname:${x.id}" value="${esc(x.name)}" aria-label="${esc(t('bu.incName'))}">${amountField('iplan:' + x.id, x.projected, `${x.name}, ${t('bu.expected')}`, '–')}${amountField('iact:' + x.id, x.actual, `${x.name}, ${t('bu.actual')}`, '–')}${btn('×', 'delinc:' + x.id, 'xx', `aria-label="${esc(t('dl.del'))} ${esc(x.name)}"`)}</div>`).join('')}
     ${btn(t('bu.addIncome'), 'addinc', 'txt')}
@@ -690,7 +690,7 @@ function incomePane(m) {
 }
 function planPane(c, m) {
   const tag = (i) => [i.fixed && t('bu.fixed'), i.recurring && t('bu.rutin')].filter(Boolean).join(', ');
-  return `<div class="pt"><h2>${esc(c.name)}</h2>${btn(t('bu.edit'), 'budedit', 'txt')}</div>
+  return `<div class="pt"><h2>${esc(t('bu.planFor', { c: c.name }))}</h2>${btn(t('bu.edit'), 'budedit', 'txt')}</div>
     ${c.items.map((i) => `<div class="row bi"><span>${esc(i.name)}</span><em>${tag(i)}</em>${amountField('plan:' + i.id, m.budget[i.id], i.name)}</div>`).join('')}`;
 }
 function editPane(c) {

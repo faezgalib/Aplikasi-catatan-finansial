@@ -185,6 +185,8 @@ const EN = new Set([...Object.keys(SAME_AS), ...RAW_EN, ...COOKED_EN, ...set(`so
   house home birthday wedding course game games beans toys powder bar oil pet turtle dog cat bowl cooker tank gym membership member subscription`)]);
 const ID = new Set([...RAW_ID, ...COOKED_ID, ...Object.values(SAME_AS), ...COMMON, ...set(`nasi kopi teh sate bakso soto es jus kue warung pasar bubur gado sop rendang
   goreng padang tol parkir listrik air galon gaji les`)].filter((w) => !EN.has(w)));
+// Toko online: hanya tempat belinya, jadi barangnya yang menentukan ("tokopedia sepatu lari" = Running).
+const SHOPS = new Set(['shopee', 'tokopedia', 'tokped', 'lazada', 'tiktok shop', 'blibli', 'belanja online', 'online shop', 'online shopping']);
 const PREPOSITION = set('for of with from at in on to');
 
 /** Bahasa Inggris bila kata Inggrisnya lebih banyak daripada kata Indonesia; selain itu dianggap Indonesia. */
@@ -230,7 +232,8 @@ export function buildMemory(learned = {}, transactions = []) {
  * 2. Kumpulkan semua kata yang dikenal (koreksi, kata kunci, nama masakan), lalu pilih KATA INTI-nya:
  *    bahasa Indonesia = yang paling depan ("nasi goreng ayam" = nasi goreng, "pastel ayam" = pastel),
  *    bahasa Inggris = yang paling belakang ("chicken fried rice" = fried rice), sebelum kata seperti "with" / "for".
- * 3. Tidak ada yang dikenal: tebak dari kata di riwayat transaksi.
+ *    Nama toko online tidak dihitung selama barangnya dikenali.
+ * 3. Tidak ada yang dikenal: tebak dari kata di riwayat transaksi, terakhir nama toko online.
  * @param {string} desc
  * @param {Array} categories
  * @param {Object} learned  { "kopi kenangan": {catId, itemId} }
@@ -275,6 +278,8 @@ export function categorize(desc, categories, learned = {}, memory = new Map()) {
   // Buang yang merupakan bagian dari frasa lebih panjang ("ayam" di dalam "ayam goreng").
   const span = (x) => x.to - x.from;
   let hits = found.filter((a) => !found.some((b) => b !== a && b.from <= a.from && b.to >= a.to && (span(b) > span(a) || b.rank < a.rank)));
+  const shop = hits.find((x) => SHOPS.has(x.keyword));
+  hits = hits.filter((x) => !SHOPS.has(x.keyword));
   if (hits.length) {
     const en = isEnglish(words);
     if (en) {
@@ -291,11 +296,11 @@ export function categorize(desc, categories, learned = {}, memory = new Map()) {
     return { catId: head.catId, itemId: head.itemId, source: head.source, keyword: head.keyword };
   }
 
-  const past = wordsOf(norm).filter((w) => memory.has(w) && valid(memory.get(w)));
+  const past = wordsOf(norm).filter((w) => !shop?.keyword.split(' ').includes(w) && memory.has(w) && valid(memory.get(w)));
   const first = past.length && memory.get(past[0]);
   // Semua kata yang diingat harus sepakat; bila bertentangan, biarkan pengguna memilih.
   if (first && past.every((w) => memory.get(w).itemId === first.itemId)) return { catId: first.catId, itemId: first.itemId, source: 'guess', keyword: past[0] };
-  return none;
+  return shop ? { catId: shop.catId, itemId: shop.itemId, source: shop.source, keyword: shop.keyword } : none;
 }
 
 export function formatRp(n, { sign = false } = {}) {

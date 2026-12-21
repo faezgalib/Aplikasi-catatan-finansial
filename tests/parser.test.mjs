@@ -114,3 +114,19 @@ test('belajar per kata', () => {
   const gone = { foobar: { catId: 'pets', itemId: 'hilang' } };
   assert.equal(id('foobar baz', gone), null, 'item yang sudah dihapus tidak ditebak');
 });
+
+test('belanja online: barangnya yang menentukan, bukan tokonya', () => {
+  const cases = {
+    running: ['Tokopedia sepatu lari', 'Sepatu lari tokopedia', 'Tokped sepatu lari', 'Running shoes tokopedia', 'Tokopedia running shoes'],
+    clothing: ['Shopee baju anak', 'Belanja online baju'], 'bahan-pokok': ['Tokopedia beras'],
+    'online-shop': ['Tokopedia', 'Shopee', 'Belanja online', 'Tiktok shop', 'Tokopedia xyzzy', 'Belanja online tokopedia'],
+  };
+  for (const [item, list] of Object.entries(cases)) for (const d of list) assert.equal(id(d), item, d);
+  const pets = { catId: 'pets', itemId: 'pakan' };
+  assert.equal(id('Shopee xyzzy', {}, [{ desc: 'Xyzzy', ...pets }]), 'pakan', 'riwayat barang mengalahkan nama toko');
+  // satu koreksi untuk barang tidak mengubah arti nama tokonya
+  const learned = { 'tokopedia xyzzy': pets };
+  assert.equal(id('Tokopedia xyzzy', learned), 'pakan');
+  assert.equal(id('Tokopedia', learned), 'online-shop');
+  assert.equal(id('Tokopedia plugh', learned), 'online-shop');
+});
